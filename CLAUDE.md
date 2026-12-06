@@ -16,6 +16,12 @@ Name «Updraft» (Christoph 3.12.2026). Intern bleibt «kmu»: Ordner `02_Apps\K
 - Cockpit-Tabellen und Cockpit-Code nicht ändern. Was aus dem Cockpit stammt (`graph.ts`), ist kopiert.
 - Instagram-Schlüssel nur im Vault (`kmu_ig_<tenant>`), nie im Browser. «Instagram verbinden» mit Einmal-Link (`kmu_oauth`, 30 Minuten).
 - Meta «Unified login» (Facebook Login for Business mit `config_id`, Secret `KMU_IG_CONFIG_ID`), weil neue Meta-Apps keinen Instagram-Login mehr bekommen (3.12.2026). Systemnutzer-Token läuft nicht ab, alle Aufrufe über `graph.facebook.com` (`GRAPH_HOST` in `graph.ts`), Konto über `me/assigned_instagram_accounts`.
+- **Supabase-Regeln (Christoph 6.12.2026: «stelle sicher, dass wir nie die supabase richtlinien verletzen»).** QNH Core ist im Gratis-Plan und wird mit Cockpit und anderen Apps geteilt.
+  - Grenzen Gratis-Plan (supabase.com/pricing, 6.12.2026): Datenbank 500 MB, Speicher 1 GB, Egress 5 GB/Monat, 500'000 Funktionsaufrufe/Monat, 50'000 aktive Nutzer, Pause nach 1 Woche ohne Aktivität. Updraft-Medien liegen in R2, nie im Supabase-Speicher. Neue Cron-Jobs nicht öfter als alle 10 Minuten.
+  - Anmelde-Mails: Ohne eigenes SMTP schickt Supabase nur an Mitglieder des Supabase-Teams, höchstens 2 Mails pro Stunde, nicht für Produktion gedacht (supabase.com/docs/guides/auth/auth-smtp). Kunden brauchen deshalb ein eigenes SMTP, bevor sie sich anmelden können.
+  - Jede neue Tabelle: RLS an, Rechte ausdrücklich vergeben (auch `service_role`, QNH Core gibt sie nicht mehr automatisch), Trigger-Funktionen ohne EXECUTE für anon/authenticated.
+  - Nach jeder Migration `npx.cmd supabase db advisors --remote=ermlfcvlaxaruhxczfek` laufen lassen; bei `kmu_` darf nur `kmu_can_access` (gewollt) stehen.
+  - Kein Spam: Updraft postet nur auf Konten, deren Inhaber angemeldet und freigegeben haben, nichts ohne menschliche Freigabe.
 - Oberfläche Deutsch (Kundinnen und Kunden), Code und Commits Englisch.
 - Eigene CI: Farben und Layout wie Downwind (weiss, Himmelblau-Verlauf, Tinte #12243D, schwebende Tab-Leiste), Christoph 3.12.2026. Schriften und Logo bleiben QNH.
 
