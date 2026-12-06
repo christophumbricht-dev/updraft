@@ -108,7 +108,7 @@ function page() {
   if (!S.session) return loginView();
   const r = route();
   const view = r === "qnh" && S.admin ? adminView()
-    : !S.tenant ? `<section class="card"><p>Für dein Konto ist noch keine Firma eingerichtet. Bitte bei QNH melden.</p></section>`
+    : !S.tenant ? `<section class="card"><p>Für dein Konto ist noch keine Firma eingerichtet. Bitte bei QNH melden.</p><button class="quiet" data-action="logout">Abmelden</button></section>`
     : r === "start" || needStart() ? startScreen()
     : r === "medien" || r === "fotos" ? mediaView() : r === "profil" ? profileView() : r === "zahlen" ? statsView() : weekView();
   return `
@@ -452,7 +452,7 @@ function adminView() {
   const d = S.adminData;
   if (d?.error) return failedCard("QNH", d.error, "reload-admin");
   if (!d?.list) { if (!d) setTimeout(loadAdmin, 0); return `<section class="card"><h1>QNH</h1><p>Wird geladen …</p></section>`; }
-  return `<section class="head-row"><h1>QNH: Pilot</h1><p class="lead">Nur für dich sichtbar. Kennzahlen seit Start jeder Firma.</p></section>
+  return `<section class="head-row"><h1>QNH: Pilot</h1><p class="lead">Nur für dich sichtbar. Kennzahlen seit Start jeder Firma.</p><p class="hint">Angemeldet als ${esc(S.session.user.email)}. <button class="quiet" data-action="logout">Abmelden</button></p></section>
     ${d.list.map(({ t, k, waiting }) => `<section class="card">
       <h2>${esc(t.name)} ${t.ig_user_id ? `<small>@${esc(t.ig_username ?? "")}</small>` : `<small class="err">Instagram fehlt</small>`}</h2>
       <div class="tiles small">
