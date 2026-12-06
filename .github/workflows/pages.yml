@@ -1,0 +1,51 @@
+# Builds Updraft and publishes it on GitHub Pages (https://updraft.setqnh.ch) on every push to main.
+# The VITE_* values are public (QNH Core URL + publishable key); repository variables override the defaults below.
+name: Deploy Updraft to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://ermlfcvlaxaruhxczfek.supabase.co' }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_twqG8M8-Lek99ein7XHrFQ_DEQHXASS' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Edge Function tests (Deno)
+        run: npm run test:functions
+      - run: npm run build
+      - name: No secret key in the built site
+        run: "! grep -rIl 'service_role\|sk-ant-' dist"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
