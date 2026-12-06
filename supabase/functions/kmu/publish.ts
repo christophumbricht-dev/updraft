@@ -11,6 +11,7 @@ export type Post = {
   id: string; tenant_id: string; status: string; format: Format; scheduled_at: string | null; caption: string; alt_text: string;
   media_ids: string[]; remote_container_id: string | null; remote_children: string[] | null; remote_media_id: string | null;
   attempts: number; runs: number;
+  old_containers?: string[] | null;   // containers of earlier approvals (kept by the guard): one may already be online
 };
 export type Tenant = { id: string; ig_user_id: string | null; ai_label: boolean; token_expires_at?: string | null };
 export type Medium = { id: string; kind: "image" | "video"; status: string };
@@ -86,11 +87,21 @@ async function publishOne(deps: Deps, post: Post): Promise<Result> {
       if (status_code === "EXPIRED") { container = null; post.remote_children = null; }
       if (status_code === "ERROR") throw new FinalError(NOT_PROCESSED);
     }
+    if (!container && post.old_containers?.length) {
+      // approved again after a failure: if an earlier try did go online, finish that one instead of posting twice
+      for (const old of post.old_containers) {
+        let code = "";
+        try { code = String((await g.get(old, { fields: "status_code" })).status_code ?? ""); } catch (err) { if (!(err instanceof GraphError)) throw err; }
+        if (code === "PUBLISHED") return await finish(deps, g, post, await findPublished(g, ig, post, deps.now().getTime() - 7 * 86400_000));
+      }
+      await store.update(post.id, { old_containers: [] });
+      post.old_containers = [];
+    }
     if (!container) {
       const limit = await g.get(`${ig}/content_publishing_limit`, { fields: "quota_usage,config" }).catch(() => null);
       const usage = Number(limit?.data?.[0]?.quota_usage ?? 0), total = Number(limit?.data?.[0]?.config?.quota_total ?? 50);
       if (usage >= total) {
-        await store.update(post.id, { status: "approved", attempts: Math.max(0, post.attempts - 1), last_error: "Tageslimit von Instagram erreicht. Wird später automatisch veröffentlicht." });
+        await store.update(post.id, { status: "approved", attempts: Math.max(0, post.attempts - 1), runs: Math.max(0, post.runs - 1), last_error: "Tageslimit von Instagram erreicht. Wird später automatisch veröffentlicht." });
         return { id: post.id, status: "waiting" };
       }
       const media = await store.media(post.media_ids);
@@ -138,9 +149,9 @@ async function ready(deps: Deps, g: ReturnType<typeof graph>, ids: string[], pol
 }
 
 // the container says PUBLISHED, but we never got the id: find our post (same start of the caption, after the planned time)
-async function findPublished(g: ReturnType<typeof graph>, ig: string, post: Post): Promise<string> {
+async function findPublished(g: ReturnType<typeof graph>, ig: string, post: Post, after?: number): Promise<string> {
   const list = await g.get(post.format === "story" ? `${ig}/stories` : `${ig}/media`, { fields: "id,timestamp,caption", limit: 10 });
-  const since = new Date(post.scheduled_at ?? 0).getTime() - 60_000;
+  const since = after ?? new Date(post.scheduled_at ?? 0).getTime() - 60_000;
   const start = post.caption.trim().slice(0, 40);
   const match = (list?.data ?? []).find((m: { timestamp: string; caption?: string }) =>
     new Date(m.timestamp).getTime() >= since && (!start || String(m.caption ?? "").trim().startsWith(start)));

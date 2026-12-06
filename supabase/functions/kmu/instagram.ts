@@ -39,7 +39,14 @@ async function readJson(res: Response) {
 const get = async (fetchFn: FetchFn, path: string, params: Record<string, string>) => {
   const u = new URL(`${GRAPH_HOST}/${GRAPH_VERSION}/${path}`);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
-  return readJson(await fetchFn(u, { method: "GET" }));
+  let res: Response;
+  try {
+    res = await fetchFn(u, { method: "GET", signal: AbortSignal.timeout(20_000) });
+  } catch (err) {
+    // the URL holds client_secret or the app token: a network error must never quote it
+    throw new Error(`Keine Verbindung zu Meta (${scrubToken(err instanceof Error ? err.message : String(err)).slice(0, 200)}).`);
+  }
+  return readJson(res);
 };
 
 // code → token → granted permissions and expiry → the Instagram account the customer shared

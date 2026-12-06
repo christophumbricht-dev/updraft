@@ -14,7 +14,8 @@ Name «Updraft» (Christoph 3.12.2026). Intern bleibt «kmu»: Ordner `02_Apps\K
 - Nichts geht ohne Freigabe eines Menschen raus. Das prüft der Trigger `kmu_posts_guard` in der Datenbank, nicht nur die Oberfläche.
 - KI-Texte: keine erfundenen Fakten, Schweizer ss, keine Striche als Satzzeichen (`swissClean` in `ai.ts`).
 - Cockpit-Tabellen und Cockpit-Code nicht ändern. Was aus dem Cockpit stammt (`graph.ts`), ist kopiert.
-- Instagram-Schlüssel nur im Vault (`kmu_ig_<tenant>`), nie im Browser. «Instagram verbinden» mit Einmal-Link (`kmu_oauth`, 30 Minuten).
+- Instagram-Schlüssel nur im Vault (`kmu_ig_<tenant>`), nie im Browser. «Instagram verbinden» mit Einmal-Link (`kmu_oauth`, 30 Minuten). Der Rückweg von Meta verbindet nichts: die App schickt Code und Link an `instagram-finish`, und nur die angemeldete Person, die verbinden gestartet hat, schliesst ab (Schutz gegen fremde Links, 6.12.2026).
+- Nie doppelt posten: eine neue Freigabe nach einem Fehler hebt alte Container auf (`old_containers`), `publish.ts` prüft sie vor dem neuen Beitrag. Beiträge mehr als 12 Stunden über der Zeit oder 3 Stunden in «publishing» werden «failed» (`kmu_claim`).
 - Meta «Unified login» (Facebook Login for Business mit `config_id`, Secret `KMU_IG_CONFIG_ID`), weil neue Meta-Apps keinen Instagram-Login mehr bekommen (3.12.2026). Systemnutzer-Token läuft nicht ab, alle Aufrufe über `graph.facebook.com` (`GRAPH_HOST` in `graph.ts`), Konto über `me/assigned_instagram_accounts`.
 - **Supabase-Regeln (Christoph 6.12.2026: «stelle sicher, dass wir nie die supabase richtlinien verletzen»).** QNH Core ist im Gratis-Plan und wird mit Cockpit und anderen Apps geteilt.
   - Grenzen Gratis-Plan (supabase.com/pricing, 6.12.2026): Datenbank 500 MB, Speicher 1 GB, Egress 5 GB/Monat, 500'000 Funktionsaufrufe/Monat, 50'000 aktive Nutzer, Pause nach 1 Woche ohne Aktivität. Updraft-Medien liegen in R2, nie im Supabase-Speicher. Neue Cron-Jobs nicht öfter als alle 10 Minuten.

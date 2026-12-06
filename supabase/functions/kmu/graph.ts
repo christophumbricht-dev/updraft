@@ -23,10 +23,11 @@ type Params = Record<string, string | number | boolean | undefined | null>;
 
 // Network errors of fetch quote the full URL – which holds the token for GET/DELETE (and for debug_token /
 // the token exchange also input_token, fb_exchange_token, client_secret). Never pass that on.
-export const scrubToken = (text: string) => text.replace(/(access_token|input_token|fb_exchange_token|client_secret)=[^&\s)"']+/g, "$1=…");
+export const scrubToken = (text: string) =>
+  text.replace(/(access_token|input_token|fb_exchange_token|client_secret|(?<![A-Za-z_])code)=[^&\s)"']+/g, "$1=…");
 async function send(fetchFn: FetchFn, url: URL, init: RequestInit, host: string) {
   try {
-    return await fetchFn(url, init);
+    return await fetchFn(url, { ...init, signal: AbortSignal.timeout(30_000) }); // a hanging call must not eat the 2-minute run
   } catch (err) {
     throw new Error(`Keine Verbindung zu ${new URL(host).host} (${scrubToken(err instanceof Error ? err.message : String(err)).slice(0, 200)}).`);
   }

@@ -37,6 +37,8 @@ let ownWriteAt = 0;   // realtime echoes of our own writes are not reloaded agai
 const write = (fn) => serial(async () => { ownWriteAt = Date.now(); return await fn(); });
 
 const tid = () => S.tenant?.id;
+// empty a form in the page as it is now (the busy render replaced the one that was sent)
+const clearForm = (kind) => { for (const el of app.querySelectorAll(`form[data-form="${kind}"] input`)) el.value = ""; };
 const byId = (id) => S.media.find((m) => m.id === id);
 const I = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -55,7 +57,9 @@ const ACCEPT = "image/*,video/mp4,video/quicktime,video/*";
 async function boot() {
   if (DEMO) { Object.assign(S, demoState()); A = demoApi(S); render(); return; }
   if (!A.configured) { app.innerHTML = `<main class="wrap"><h1>Updraft</h1><p>Die App ist noch nicht eingerichtet (VITE_SUPABASE_URL fehlt).</p></main>`; return; }
-  S.session = await A.session();
+  S.session = await A.session().catch(() => null);
+  const h = new URLSearchParams(location.hash.slice(1));   // an old or used sign-in link comes back with #error=…
+  if (h.get("error")) { S.msg = { text: /expired|invalid/i.test(h.get("error_description") ?? "") ? "Der Anmelde-Link ist abgelaufen oder schon gebraucht. Bitte unten einen neuen anfordern." : "Anmeldung fehlgeschlagen. Bitte nochmals.", kind: "error" }; history.replaceState(null, "", location.pathname + location.search); }
   A.sb.auth.onAuthStateChange((_e, s) => { const was = Boolean(S.session); S.session = s; if (Boolean(s) !== was) start(); });
   await start();
 }
@@ -68,8 +72,26 @@ async function start() {
     S.tenant = S.tenants.find((t) => t.id === saved) ?? S.tenants[0] ?? null;
     if (S.tenant) await loadTenant(true);
     else if (S.admin) location.hash = "qnh";
+    await finishInstagram();
   } catch (err) { S.msg = { text: err.message, kind: "error" }; }
   render();
+}
+
+// back from Meta with a one-time code: the server connects only if this signed-in person started «Instagram verbinden»
+async function finishInstagram() {
+  const q = routeParams();
+  if (!q.get("ig_code")) return;
+  history.replaceState(null, "", location.pathname + location.search + "#profil");   // the code works once, never keep it
+  try {
+    const r = await A.call("instagram-finish", { state: q.get("ig_state"), code: q.get("ig_code") });
+    const before = tid();
+    S.tenants = await A.tenants();
+    S.tenant = S.tenants.find((t) => t.id === r.tenant_id) ?? S.tenant;
+    if (tid() !== before) await loadTenant(true);
+    history.replaceState(null, "", `#profil?instagram=ok${r.missing?.length ? "&fehlt=" + encodeURIComponent(r.missing.join(",")) : ""}`);
+  } catch (err) {
+    history.replaceState(null, "", "#profil?instagram=fehler&grund=" + encodeURIComponent(err.message));
+  }
 }
 
 async function loadTenant(first = false) {
@@ -90,17 +112,33 @@ function refreshSoon() { clearTimeout(refreshTimer); refreshTimer = setTimeout(a
 setInterval(() => { if (S.media.some((m) => ["uploaded", "processing"].includes(m.status)) && !document.hidden && !S.busy) refreshSoon(); }, 30000);
 
 // ---------- render without losing what the person is typing ----------
+// a field is found again by data-k, or by its form and name (profile, Startfragen: selects, boxes, times)
+const fieldKey = (el) => el.dataset.k
+  ?? (el.name && el.form?.dataset.form ? [el.form.dataset.form, el.form.dataset.id ?? "", el.name, /checkbox|radio/.test(el.type) ? el.value : ""].join("|") : null);
+const changed = (el) => /checkbox|radio/.test(el.type) ? el.checked !== el.defaultChecked
+  : el.tagName === "SELECT" ? [...el.options].some((o) => o.selected !== o.defaultSelected) : el.value !== el.defaultValue;
 function render() {
-  // text typed into fields survives a re-render (flash, realtime, busy); the field in focus keeps the cursor
+  // what the person typed or ticked survives a re-render (flash, realtime, 30 s poll, busy); the field in focus keeps the cursor
   const drafts = new Map();
-  for (const el of app.querySelectorAll("textarea[data-k], input[data-k]")) if (el.value !== el.defaultValue) drafts.set(el.dataset.k, el.value);
-  const focus = document.activeElement?.dataset?.k;
-  const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  for (const el of app.querySelectorAll("input, textarea, select")) {
+    const k = fieldKey(el);
+    if (k && changed(el)) drafts.set(k, /checkbox|radio/.test(el.type) ? { checked: el.checked } : { value: el.value });
+  }
+  const active = document.activeElement, focus = active && app.contains(active) ? fieldKey(active) : null;
+  let sel = null;
+  try { sel = focus ? [active.selectionStart, active.selectionEnd] : null; } catch { /* not a text field */ }
   app.innerHTML = page();
-  for (const [k, v] of drafts) { const el = app.querySelector(`[data-k="${CSS.escape(k)}"]`); if (el) el.value = v; }
+  if (!drafts.size && !focus) return;
+  for (const el of app.querySelectorAll("input, textarea, select")) {
+    const k = fieldKey(el), d = k && drafts.get(k);
+    if (!d) continue;
+    if ("checked" in d) el.checked = d.checked; else el.value = d.value;
+    // a value set from code fires no «change» when the field is left: do it ourselves, so the draft is saved
+    el.addEventListener("blur", () => { if (changed(el)) el.dispatchEvent(new Event("change", { bubbles: true })); }, { once: true });
+  }
   if (focus) {
-    const el = app.querySelector(`[data-k="${CSS.escape(focus)}"]`);
-    if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(...sel); } catch { /* not a text field */ } }
+    const el = [...app.querySelectorAll("input, textarea, select")].find((x) => fieldKey(x) === focus);
+    if (el) { el.focus({ preventScroll: true }); try { if (sel) el.setSelectionRange(...sel); } catch { /* not a text field */ } }
   }
 }
 
@@ -140,8 +178,8 @@ function loginView() {
       </form>`
       : `<form data-form="code" class="card">
         <p>Wir haben dir an <b>${esc(sent)}</b> eine E-Mail geschickt. Tippe auf den Link darin. Steht ein Code drin, kannst du ihn auch hier eingeben.</p>
-        <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" data-k="login-code"></label>
-        <button class="primary">Anmelden</button>
+        <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required data-k="login-code"></label>
+        <button class="primary" ${S.busy ? "disabled" : ""}>${S.busy ? "Prüfen …" : "Anmelden"}</button>
         <button type="button" class="link" data-action="login-again">Andere E-Mail</button>
       </form>`}
   </main>`;
@@ -149,7 +187,7 @@ function loginView() {
 
 // ---------- «Startfragen» on the first sign-in ----------
 const startKey = () => `kmu-start-${tid()}`;
-const needStart = () => !S.startSkipped && !S.tenant.profile?.onboarded && !String(S.tenant.profile?.angebot ?? "").trim();
+const needStart = () => !S.admin && !S.startSkipped && !S.tenant.profile?.onboarded && !String(S.tenant.profile?.angebot ?? "").trim();
 function startScreen() {
   if (S.start?.tenant !== tid()) {
     let draft = null;
@@ -242,14 +280,14 @@ function postCard(p) {
       ${p.status === "published" && p.permalink ? `<a class="button" href="${esc(p.permalink)}" target="_blank" rel="noopener">Auf Instagram ansehen</a>` : ""}
     </div>
     ${open === "rewrite" ? `<form class="panel" data-form="rewrite" data-id="${p.id}">
-        <label>Was soll anders sein?<textarea name="feedback" rows="2" data-k="fb-${p.id}" placeholder="z. B. kürzer, mehr zum Angebot, ohne Emojis"></textarea></label>
+        <label>Was soll anders sein?<textarea name="feedback" rows="2" maxlength="1000" data-k="fb-${p.id}" placeholder="z. B. kürzer, mehr zum Angebot, ohne Emojis"></textarea></label>
         <div class="chips">${["kürzer", "lockerer", "sachlicher", "mehr zum Angebot", "ohne Emojis", "andere erste Zeile"].map((c) => `<button type="button" class="chip-btn" data-action="addfb" data-text="${c}">${c}</button>`).join("")}</div>
         <label class="inline"><input type="checkbox" name="new_media"> ${p.format === "reel" ? "Anderes Video nehmen" : "Andere Bilder nehmen"}</label>
         <button class="primary">Neuen Vorschlag schreiben</button>
       </form>` : ""}
     ${open === "pick" ? pickPanel(p) : ""}
     ${open === "reject" ? `<form class="panel" data-form="reject" data-id="${p.id}">
-        <label>Warum nicht? (hilft für die nächsten Vorschläge)<textarea name="feedback" rows="2" data-k="rj-${p.id}"></textarea></label>
+        <label>Warum nicht? (hilft für die nächsten Vorschläge)<textarea name="feedback" rows="2" maxlength="1000" data-k="rj-${p.id}"></textarea></label>
         <button>Ablehnen ohne neuen Vorschlag</button>
       </form>` : ""}
   </article>`;
@@ -345,7 +383,7 @@ function mediaView() {
     <div class="grid">${S.media.map((m) => `<figure class="ph">
       <div class="vwrap">${still(m, "", "")}${m.kind === "video" && thumbOf(m) ? `<span class="badge">${ICON.play}${duration(m.duration_s)}</span>` : ""}</div>
       <figcaption>
-        <textarea data-field="note" data-id="${m.id}" data-k="note-${m.id}" rows="2" maxlength="500" placeholder="Was ist zu sehen? (optional, hilft der KI)">${esc(m.note)}</textarea>
+        <textarea data-field="note" data-id="${m.id}" data-k="note-${m.id}" rows="2" maxlength="500" aria-label="Notiz zum Foto oder Video" placeholder="Was ist zu sehen? (optional, hilft der KI)">${esc(m.note)}</textarea>
         <div class="row"><span class="hint">${mediaState(m)}</span><button class="quiet" data-action="del-media" data-id="${m.id}">Löschen</button></div>
       </figcaption></figure>`).join("")}</div>`;
 }
@@ -504,7 +542,12 @@ app.addEventListener("click", async (e) => {
     case "dismiss": S.msg = null; render(); break;
     case "filter": S.filter = el.dataset.f; render(); break;
     case "login-again": S.loginEmail = null; render(); break;
-    case "logout": await A.signOut(); S.tenant = null; S.tenants = []; render(); break;
+    case "logout": await guarded("Abmelden …", async () => {
+      await A.signOut();
+      unsubscribe?.(); unsubscribe = null;
+      Object.assign(S, { tenant: null, tenants: [], posts: [], media: [], urls: {}, stats: null, adminData: null, admin: false, loginEmail: null, start: null });
+      history.replaceState(null, "", location.pathname + location.search);
+    }); break;
     case "toggle": S.open[id] = S.open[id] === el.dataset.panel ? "" : el.dataset.panel; delete S.pick[id]; render(); break;
     case "addfb": { const ta = el.closest("form").querySelector("textarea"); ta.value = ta.value ? `${ta.value}, ${el.dataset.text}` : el.dataset.text; break; }
     case "approve": await guarded("Freigeben …", () => write(async () => {
@@ -540,7 +583,7 @@ app.addEventListener("click", async (e) => {
       const res = r.results?.[0];
       if (!res) throw new Error("Nichts veröffentlicht (Instagram nicht verbunden oder schon unterwegs).");
       const text = { published: "Veröffentlicht.", processing: "Instagram verarbeitet das Video noch. Geht in den nächsten 10 Minuten automatisch raus.", waiting: "Tageslimit von Instagram erreicht. Geht später raus." }[res.status];
-      flash(text ?? `Status: ${res.status} ${res.error ?? ""}`, text ? "ok" : "error");
+      flash(text ?? (res.error || "Nicht veröffentlicht. Bitte später nochmals."), text ? "ok" : "error");
     }); break;
     case "generate": await guarded("Die KI schreibt Vorschläge (je etwa 20 Sekunden) …", async () => {
       // «weitere 7 Tage»: the server picks the week after the last planned post; the next calls stay in that week (from)
@@ -570,6 +613,7 @@ app.addEventListener("click", async (e) => {
     case "ig-disconnect": if (ask("Verbindung zu Instagram trennen? Freigegebene Beiträge gehen dann nicht raus.")) await guarded("Trennen …", async () => {
       await A.call("instagram-disconnect", { tenant_id: tid() });
       S.tenants = await A.tenants(); S.tenant = S.tenants.find((t) => t.id === tid()) ?? S.tenant;
+      history.replaceState(null, "", "#profil");   // no old «Instagram ist verbunden» message
     }); break;
     case "start-back": {
       S.start.a = collect(el.closest("form"), S.start.a);
@@ -578,7 +622,10 @@ app.addEventListener("click", async (e) => {
     case "start-skip": S.startSkipped = true; location.hash = "woche"; render(); break;
     case "reload-stats": S.stats = null; render(); break;
     case "reload-admin": S.adminData = null; render(); break;
-    case "open-tenant": S.tenant = S.tenants.find((t) => t.id === id) ?? (await A.tenants()).find((t) => t.id === id); S.stats = null; await guarded("Laden …", () => loadTenant(true)); location.hash = "woche"; break;
+    case "open-tenant": await guarded("Laden …", async () => {
+      S.tenant = S.tenants.find((t) => t.id === id) ?? (await A.tenants()).find((t) => t.id === id); S.stats = null;
+      await loadTenant(true);
+    }); location.hash = "woche"; break;
   }
 });
 
@@ -595,6 +642,11 @@ async function savePick(post, ids) {
 
 app.addEventListener("change", async (e) => {
   const el = e.target;
+  if (S.busy && (el.dataset.action === "switch" || el.dataset.action === "upload")) {
+    if (el.dataset.action === "switch") el.value = tid(); else el.value = "";
+    flash("Bitte warten, bis das Laufende fertig ist.", "error");
+    return;
+  }
   if (el.dataset.action === "switch") { S.tenant = S.tenants.find((t) => t.id === el.value); S.stats = null; await guarded("Laden …", () => loadTenant(true)); return; }
   if (el.dataset.action === "upload") {
     const files = [...el.files];
@@ -687,10 +739,10 @@ app.addEventListener("submit", async (e) => {
     await A.call("invite", { name: v.name, email: v.email });
     S.tenants = await A.tenants(); S.adminData = null;
     if (!S.tenant) { S.tenant = S.tenants[0] ?? null; if (S.tenant) await loadTenant(true); }   // first company: open it right away
-    f.reset();
+    clearForm("invite");
     flash(`«${v.name}» angelegt. ${v.email} kann sich jetzt anmelden.`);
   });
-  if (kind === "add-member") return guarded("Hinzufügen …", async () => { await A.call("add-member", { tenant_id: id, email: v.email }); f.reset(); flash(`${v.email} hinzugefügt.`); });
+  if (kind === "add-member") return guarded("Hinzufügen …", async () => { await A.call("add-member", { tenant_id: id, email: v.email }); clearForm("add-member"); flash(`${v.email} hinzugefügt.`); });
 });
 
 window.addEventListener("hashchange", () => {

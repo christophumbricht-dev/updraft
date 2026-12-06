@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { MAX_WEEKS, nextWeek, openSlots, pickPhoto, pickTopic, planRange, planWeek, zurichDay, zurichToUtc, zurichWeekday, type MediaChoice } from "./slots.ts";
 import { compose, swissClean, userText, costUsd } from "./ai.ts";
 import { authUrl, connect, newState, STATE_RE } from "./instagram.ts";
+import { scrubToken } from "./graph.ts";
 import { MAX_RUNS, publishDue, type Medium, type Post, type Store } from "./publish.ts";
 import { key, uploadFiles } from "./media.ts";
 import { parseInsights } from "./stats.ts";
@@ -280,4 +281,48 @@ Deno.test("publish: a passing error is tried again (back to approved)", async ()
   assertEquals((await run(store, temp))[0].status, "retry");
   assertEquals(post.status, "approved");
   await assertRejects(async () => { throw new Error("x"); });
+});
+
+Deno.test("captions: ranges stay ranges, spaced hyphen, phone numbers untouched, at most 8 whole hashtags", () => {
+  assertEquals(swissClean("Offen Mo–Fr 9–18 Uhr, Sa. – So. 10 – 12"), "Offen Mo bis Fr 9 bis 18 Uhr, Sa. bis So. 10 bis 12");
+  assertEquals(swissClean("Frisch - heute"), "Frisch, heute");
+  assertEquals(swissClean("Tel. 033 123-45-67"), "Tel. 033 123-45-67");
+  assertEquals(compose("Hallo", ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]).split("#").length - 1, 8);
+  const long = compose("x".repeat(2190), ["aa", "bbbbbbbbbb"]);
+  assert(long.length <= 2200 && long.endsWith("#aa"));
+});
+
+Deno.test("secrets never in error texts: client_secret, app token, code", () => {
+  const t = scrubToken("GET https://graph.facebook.com/oauth/access_token?client_id=1&client_secret=abc&code=xyz&redirect_uri=u failed access_token=1|s error_code=5");
+  assert(!t.includes("abc") && !t.includes("xyz") && !t.includes("1|s"));
+  assert(t.includes("error_code=5"));
+});
+
+Deno.test("publish: approved again after a failure, the earlier container is online → no second post", async () => {
+  const post = basePost({ old_containers: ["c9"] });
+  const { store } = fakeStore(post, [img("a")]);
+  const calls: string[] = [];
+  const fetchFn = async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    calls.push(`${init?.method} ${u.pathname}`);
+    if (u.pathname.endsWith("/c9")) return Response.json({ status_code: "PUBLISHED" });
+    if (u.pathname.endsWith("/1784/media") && init?.method === "GET") {
+      return Response.json({ data: [{ id: "m7", timestamp: new Date().toISOString(), caption: "Hallo #thun" }] });
+    }
+    if (u.pathname.endsWith("/m7")) return Response.json({ permalink: "https://instagram.com/p/y" });
+    return Response.json({ error: { message: "unexpected " + u.pathname } }, { status: 400 });
+  };
+  assertEquals((await run(store, fetchFn))[0].status, "published");
+  assertEquals(post.remote_media_id, "m7");
+  assert(!calls.some((c) => c.startsWith("POST")), "nothing new posted");
+});
+
+Deno.test("publish: an earlier container that is not online is forgotten, then posted normally", async () => {
+  const post = basePost({ old_containers: ["c9"] });
+  const { store } = fakeStore(post, [img("a")]);
+  const ig = fakeIg();
+  const fetchFn = async (input: string | URL, init?: RequestInit) =>
+    new URL(String(input)).pathname.endsWith("/c9") ? Response.json({ status_code: "EXPIRED" }) : ig.fetchFn(input, init);
+  assertEquals((await run(store, fetchFn))[0].status, "published");
+  assertEquals(post.old_containers, []);
 });

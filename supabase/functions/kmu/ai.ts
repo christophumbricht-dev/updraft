@@ -77,16 +77,29 @@ export const SCHEMA = {
   additionalProperties: false,
 };
 
-// house rules the model may miss: Swiss «ss», no dashes as punctuation
+// house rules the model may miss: Swiss «ss», no dashes as punctuation.
+// Ranges keep their meaning: «Mo–Fr 9–18 Uhr» becomes «Mo bis Fr 9 bis 18 Uhr», never «Mo, Fr 9, 18 Uhr».
+const DAY = "(Mo|Di|Mi|Do|Fr|Sa|So|Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag)";
+const DAY_RANGE = new RegExp(`\\b${DAY}(\\.?)\\s?[–—]\\s?(?=${DAY}\\b)`, "g");
 export function swissClean(text: string): string {
-  return text.replace(/ß/g, "ss").replace(/\s+[–—]\s+/g, ", ").replace(/[–—]/g, ", ").replace(/,\s*,/g, ",").trim();
+  return text.replace(/ß/g, "ss")
+    .replace(/(\d)\s?[–—]\s?(?=\d)/g, "$1 bis ")
+    .replace(DAY_RANGE, "$1$2 bis ")
+    .replace(/\s+[–—-]\s+/g, ", ").replace(/[–—]/g, ", ").replace(/,\s*,/g, ",").replace(/ +,/g, ",").trim();
 }
 
 export function compose(caption: string, hashtags: string[]): string {
-  const tags = [...new Set(hashtags.map((h) => h.trim().replace(/^#+/, "").replace(/\s+/g, "").toLowerCase()).filter(Boolean))].slice(0, 10);
-  const text = swissClean(caption);
-  const full = tags.length ? `${text}\n\n${tags.map((t) => `#${t}`).join(" ")}` : text;
-  return full.slice(0, 2200);
+  const tags = [...new Set(hashtags.map((h) => h.trim().replace(/^#+/, "").replace(/[\s#]+/g, "").toLowerCase()).filter(Boolean))].slice(0, 8);
+  const text = swissClean(caption).slice(0, 2200);
+  // Instagram allows 2200 characters: drop whole hashtags at the end rather than cutting one in half
+  const line = () => tags.map((t) => `#${t}`).join(" ");
+  while (tags.length && text.length + 2 + line().length > 2200) tags.pop();
+  return tags.length ? `${text}\n\n${line()}` : text;
+}
+
+// the call was made and paid, but gave no usable text: the cost still counts for the budget
+export class AiFailed extends Error {
+  constructor(message: string, readonly usage: { model: string; tokensIn: number; tokensOut: number; costUsd: number }) { super(message); }
 }
 
 export type Written = { caption: string; alt_text: string; topic: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
@@ -120,16 +133,18 @@ export async function writeCaption(client: Anthropic, o: Parameters<typeof userT
   const cacheRead = r.usage?.cache_read_input_tokens ?? 0, cacheWrite = r.usage?.cache_creation_input_tokens ?? 0;
   const tokensIn = (r.usage?.input_tokens ?? 0) + cacheRead + cacheWrite;
   const tokensOut = r.usage?.output_tokens ?? 0;
-  if (r.stop_reason === "refusal") throw new Error("Die KI hat diesen Vorschlag abgelehnt. Bitte ein anderes Foto oder Thema wählen.");
-  if (r.stop_reason === "max_tokens") throw new Error("Die KI-Antwort war unvollständig. Bitte nochmals versuchen.");
+  const usage = { model, tokensIn, tokensOut, costUsd: costUsd(model, tokensIn - cacheRead - cacheWrite, tokensOut, cacheRead, cacheWrite) };
+  const fail = (msg: string) => new AiFailed(msg, usage);
+  if (r.stop_reason === "refusal") throw fail("Die KI hat diesen Vorschlag abgelehnt. Bitte ein anderes Foto oder Thema wählen.");
+  if (r.stop_reason === "max_tokens") throw fail("Die KI-Antwort war unvollständig. Bitte nochmals versuchen.");
   const text = (r.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("");
   let out: { caption: string; hashtags: string[]; alt_text: string; topic: string };
-  try { out = JSON.parse(text); } catch { throw new Error("Die KI-Antwort war nicht lesbar. Bitte nochmals versuchen."); }
-  if (!out.caption?.trim()) throw new Error("Die KI hat keinen Text geliefert. Bitte nochmals versuchen.");
+  try { out = JSON.parse(text); } catch { throw fail("Die KI-Antwort war nicht lesbar. Bitte nochmals versuchen."); }
+  if (!out.caption?.trim()) throw fail("Die KI hat keinen Text geliefert. Bitte nochmals versuchen.");
   return {
     caption: compose(out.caption, out.hashtags ?? []),
     alt_text: swissClean(out.alt_text ?? "").slice(0, 1000),
     topic: clip(out.topic || o.topic, 120),
-    model, tokensIn, tokensOut, costUsd: costUsd(model, tokensIn - cacheRead - cacheWrite, tokensOut, cacheRead, cacheWrite),
+    ...usage,
   };
 }

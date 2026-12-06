@@ -153,7 +153,7 @@ label.day input { width: auto; margin: 0; }
 .ph { margin: 0; background: var(--card); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
 .ph img { width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block; }
 .ph figcaption { padding: .6rem; }
-.ph textarea { font-size: .88rem; margin: 0 0 .4rem; border-radius: 12px; }
+.ph textarea { font-size: 1rem; margin: 0 0 .4rem; border-radius: 12px; }
 .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem; }
 .row .hint { font-size: .8rem; line-height: 1.2; }
 .ph button { min-height: 36px; padding: .3rem .8rem; }

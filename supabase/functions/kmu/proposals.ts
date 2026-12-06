@@ -4,7 +4,7 @@
 import type Anthropic from "npm:@anthropic-ai/sdk";
 // deno-lint-ignore no-explicit-any
 type Db = any;
-import { writeCaption, type Written } from "./ai.ts";
+import { AiFailed, writeCaption, type Written } from "./ai.ts";
 import { stills, type MediaRow, type R2 } from "./media.ts";
 import { lines, pickPhoto, pickTopic, planWeek, type Format, type MediaChoice } from "./slots.ts";
 import type { FetchFn } from "./graph.ts";
@@ -68,11 +68,19 @@ async function markUsed(deps: Deps, media: MediaRow[]) {
 async function caption(deps: Deps, o: { tenant: Db; format: Format; media: MediaRow[]; topic: string; recent: string[]; previous?: string; feedback?: string }) {
   if (o.format === "story") return null;
   const pics = (await Promise.all(o.media.slice(0, 4).map((m) => (deps.stills ?? stills)(deps.r2, deps.fetch, m)))).flat();
-  return await (deps.write ?? writeCaption)(deps.ai, {
-    firm: o.tenant.name, profile: o.tenant.profile ?? {}, topic: o.topic, format: o.format, count: o.media.length,
-    photoNote: o.media.map((m) => m.note).filter((n) => n.trim()).join("\n"), recent: o.recent,
-    previous: o.previous, feedback: o.feedback, images: pics,
-  });
+  try {
+    return await (deps.write ?? writeCaption)(deps.ai, {
+      firm: o.tenant.name, profile: o.tenant.profile ?? {}, topic: o.topic, format: o.format, count: o.media.length,
+      photoNote: o.media.map((m) => m.note).filter((n) => n.trim()).join("\n"), recent: o.recent,
+      previous: o.previous, feedback: o.feedback, images: pics,
+    });
+  } catch (err) {
+    if (err instanceof AiFailed) {   // paid but unusable: it counts for the limits, so retries cannot run up the bill
+      const u = err.usage;
+      await deps.db.from("kmu_usage").insert({ tenant_id: o.tenant.id, kind: "failed", model: u.model, tokens_in: u.tokensIn, tokens_out: u.tokensOut, cost_usd: u.costUsd });
+    }
+    throw err;
+  }
 }
 
 // the post row; AI cost is recorded even if another run took the time meanwhile (the call was made)

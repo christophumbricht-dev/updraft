@@ -13,7 +13,7 @@
 //   media-done { tenant_id, id, width?, height? }  the browser finished uploading
 //   media-urls { tenant_id }                       pictures and videos to show (links valid 1 hour)
 //   media-delete { tenant_id, id }
-//   stats { tenant_id } · instagram-url { tenant_id } · instagram-disconnect { tenant_id }
+//   stats { tenant_id } · instagram-url { tenant_id } · instagram-finish { state, code } · instagram-disconnect { tenant_id }
 // QNH admin:
 //   invite { name, email } · add-member { tenant_id, email } · publish-now { post_id }
 //   worker-next · worker-done { id, ok, … }        the gaming PC converts videos (tools/video-worker.mjs)
@@ -24,6 +24,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { authUrl, connect, newState, STATE_MAX_AGE_MS, STATE_RE } from "./instagram.ts";
+import { scrubToken } from "./graph.ts";
 import { germanError, publishDue, type Post, type Store } from "./publish.ts";
 import { propose, rewrite, UserError } from "./proposals.ts";
 import { accountStats } from "./stats.ts";
@@ -123,30 +124,42 @@ async function sweep() {
 }
 
 // ---------- Instagram redirect (GET) ----------
-async function instagramCallback(url: URL): Promise<Response> {
+// Meta sends the browser here. Nothing is connected yet: the code goes on to the app, and only the signed-in person
+// who started «Instagram verbinden» can finish it (instagram-finish). So a link started by someone else cannot hook
+// a stranger's Instagram account to their company (login CSRF).
+function instagramCallback(url: URL): Response {
   const go = (hash: string) => new Response(null, { status: 302, headers: { Location: appUrl(hash) } });
-  const bad = (why: string) => go("profil?instagram=fehler&grund=" + encodeURIComponent(why));
-  try {
-    const state = url.searchParams.get("state") ?? "";
-    if (!STATE_RE.test(state)) return bad("Der Anmelde-Link ist ungültig. Bitte nochmals «Instagram verbinden».");
-    const s = db();
-    // taken out at once: the link works only one time
-    const row = must(await s.from("kmu_oauth").delete().eq("nonce", state).select("tenant_id, user_id, created_at")).at(0);
-    if (!row || Date.now() - new Date(row.created_at).getTime() > STATE_MAX_AGE_MS) return bad("Der Anmelde-Link ist abgelaufen. Bitte nochmals «Instagram verbinden».");
-    if (url.searchParams.get("error")) return bad("Anmeldung bei Instagram abgebrochen.");
-    const tenantId: string = row.tenant_id;
-
-    const c = await connect(fetch, { appId: env("KMU_IG_APP_ID"), appSecret: env("KMU_IG_APP_SECRET"), redirectUri: redirectUri(), code: url.searchParams.get("code") ?? "" });
-    const upd = await s.from("kmu_tenants").update({ ig_user_id: c.userId, ig_username: c.username, ig_connected_at: new Date().toISOString() }).eq("id", tenantId);
-    if (upd.error?.code === "23505") return bad("Dieses Instagram-Konto ist schon mit einer anderen Firma verbunden. Bitte bei QNH melden.");
-    must(upd);
-    must(await s.rpc("kmu_store_token", { p_tenant: tenantId, p_token: c.token, p_expires_at: c.expiresAt?.toISOString() ?? null }));
-    await s.from("kmu_activity").insert({ tenant_id: tenantId, kind: "connect", user_id: row.user_id });
-    return go(`profil?instagram=ok${c.missing.length ? "&fehlt=" + encodeURIComponent(c.missing.join(",")) : ""}`);
-  } catch (err) {
-    console.error("instagram connect", germanError(err));
-    return bad(germanError(err));
+  const state = url.searchParams.get("state") ?? "";
+  if (!STATE_RE.test(state)) return go("profil?instagram=fehler&grund=" + encodeURIComponent("Der Anmelde-Link ist ungültig. Bitte nochmals «Instagram verbinden»."));
+  if (url.searchParams.get("error") || !url.searchParams.get("code")) {
+    return go("profil?instagram=fehler&grund=" + encodeURIComponent("Anmeldung bei Instagram abgebrochen."));
   }
+  return go(`profil?ig_state=${encodeURIComponent(state)}&ig_code=${encodeURIComponent(url.searchParams.get("code") ?? "")}`);
+}
+
+async function instagramFinish(userId: string, state: string, code: string) {
+  if (!STATE_RE.test(state) || !code) throw new UserError("Der Anmelde-Link ist ungültig. Bitte nochmals «Instagram verbinden».");
+  const s = db();
+  // taken out at once, and only by the person who started it: the link works one time
+  const row = must(await s.from("kmu_oauth").delete().eq("nonce", state).eq("user_id", userId).select("tenant_id, user_id, created_at")).at(0);
+  if (!row || Date.now() - new Date(row.created_at).getTime() > STATE_MAX_AGE_MS) {
+    throw new UserError("Der Anmelde-Link ist abgelaufen oder gehört zu einer anderen Anmeldung. Bitte nochmals «Instagram verbinden».");
+  }
+  const tenantId: string = row.tenant_id;
+  let c: Awaited<ReturnType<typeof connect>>;
+  try {
+    c = await connect(fetch, { appId: env("KMU_IG_APP_ID"), appSecret: env("KMU_IG_APP_SECRET"), redirectUri: redirectUri(), code });
+  } catch (err) {
+    const msg = scrubToken(germanError(err));
+    console.error("instagram connect", msg);
+    throw new UserError(msg);
+  }
+  const upd = await s.from("kmu_tenants").update({ ig_user_id: c.userId, ig_username: c.username, ig_connected_at: new Date().toISOString() }).eq("id", tenantId);
+  if (upd.error?.code === "23505") throw new UserError("Dieses Instagram-Konto ist schon mit einer anderen Firma verbunden. Bitte bei QNH melden.");
+  must(upd);
+  must(await s.rpc("kmu_store_token", { p_tenant: tenantId, p_token: c.token, p_expires_at: c.expiresAt?.toISOString() ?? null }));
+  await s.from("kmu_activity").insert({ tenant_id: tenantId, kind: "connect", user_id: userId });
+  return { tenant_id: tenantId, username: c.username, missing: c.missing };
 }
 
 // ---------- signed-in user ----------
@@ -199,7 +212,7 @@ async function mediaUpload(tenantId: string, items: unknown) {
   return {
     items: await Promise.all(created.map(async (m) => ({
       id: m.id, kind: m.kind,
-      put: Object.fromEntries(await Promise.all(uploadFiles(m).map(async (f) => [f, await sign(bucket, key(m, f), "PUT", 3600)]))),
+      put: Object.fromEntries(await Promise.all(uploadFiles(m).map(async (f) => [f, await sign(bucket, key(m, f), "PUT", 1800)]))),
     }))),
   };
 }
@@ -289,7 +302,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const url = new URL(req.url);
   if (req.method === "GET") {
-    if (url.searchParams.has("state")) return await instagramCallback(url);
+    if (url.searchParams.has("state")) return instagramCallback(url);
     return json({ ok: true, service: "kmu" });
   }
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
@@ -386,6 +399,7 @@ Deno.serve(async (req) => {
         must(await s.from("kmu_oauth").insert({ nonce, tenant_id: tenantId, user_id: me.id }));
         return json({ url: authUrl(env("KMU_IG_APP_ID"), env("KMU_IG_CONFIG_ID"), redirectUri(), nonce) });
       }
+      case "instagram-finish": return json(await instagramFinish(me.id, String(body.state ?? ""), String(body.code ?? "")));
       case "instagram-disconnect": {
         await needTenant();
         must(await db().rpc("kmu_forget_token", { p_tenant: tenantId }));

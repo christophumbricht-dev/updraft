@@ -11,13 +11,23 @@ export const sb = configured
   ? createClient(URL_, KEY, { auth: { storageKey: "kmu-social", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
   : null;
 
-const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+// what Supabase says in English, for customers in German (unknown messages stay as they are)
+export function german(msg) {
+  const m = String(msg ?? "");
+  if (/token has expired or is invalid|otp.*(expired|invalid)/i.test(m)) return "Der Code stimmt nicht oder ist abgelaufen. Bitte den neusten Code aus der E-Mail nehmen oder einen neuen anfordern.";
+  if (/for security purposes|rate limit|too many requests/i.test(m)) return "Zu viele Versuche. Bitte eine Minute warten, dann nochmals.";
+  if (/kmu_posts_slot/.test(m)) return "Zu dieser Zeit ist schon ein Beitrag in diesem Format geplant. Bitte eine andere Zeit wählen.";
+  if (/violates check constraint/i.test(m)) return "Der Text ist zu lang oder ungültig. Bitte kürzen.";
+  if (/failed to fetch|network ?error|load failed/i.test(m)) return "Keine Verbindung. Bitte Internet prüfen und nochmals versuchen.";
+  return m;
+}
+const must = ({ data, error }) => { if (error) throw new Error(german(error.message)); return data; };
 
 // ---------- sign-in: link or 6-digit code from the e-mail, no self sign-up ----------
 export async function session() { return (await sb.auth.getSession()).data.session; }
 export async function sendLink(email) {
   const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
-  if (error) throw new Error(/signups not allowed|not found/i.test(error.message) ? "Diese E-Mail-Adresse ist nicht freigeschaltet. Bitte bei QNH melden." : error.message);
+  if (error) throw new Error(/signups not allowed|not found/i.test(error.message) ? "Diese E-Mail-Adresse ist nicht freigeschaltet. Bitte bei QNH melden." : german(error.message));
 }
 export async function verifyCode(email, token) { must(await sb.auth.verifyOtp({ email, token, type: "email" })); }
 export async function signOut() { await sb.auth.signOut({ scope: "local" }); }
@@ -28,7 +38,7 @@ export async function call(op, body = {}) {
   if (error) {
     let msg = error.message;
     try { msg = (await error.context.json()).error ?? msg; } catch { /* keep */ }
-    throw new Error(msg);
+    throw new Error(german(msg));
   }
   if (data?.error) throw new Error(data.error);
   return data;
@@ -51,7 +61,7 @@ export const usage = async (tenantId) => must(await sb.from("kmu_usage").select(
 let urlCache = { tenant: null, at: 0, map: {} };
 export async function mediaUrls(tenantId, ids = []) {
   const fresh = urlCache.tenant === tenantId && Date.now() - urlCache.at < 50 * 60000;
-  if (!fresh || ids.some((id) => !(id in urlCache.map))) {
+  if (!fresh || ids.some((id) => !urlCache.map[id]?.thumb)) {
     const { items } = await call("media-urls", { tenant_id: tenantId });
     urlCache = { tenant: tenantId, at: Date.now(), map: Object.fromEntries(items.map((m) => [m.id, m])) };
   }
@@ -73,11 +83,13 @@ async function jpeg(bitmap, c) {
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, c.sx, c.sy, c.sw, c.sh, 0, 0, c.dw, c.dh);
-  return await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.86));
+  const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.86));
+  if (!blob) throw new Error("Zu wenig Speicher für dieses Foto. Bitte weniger Fotos auf einmal hochladen.");
+  return blob;
 }
 // a photo from the phone → feed picture (cropped for Instagram) and story picture (whole photo)
 async function prepareImage(file) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => createImageBitmap(file)).catch(() => null); // older Safari: without options
   if (!bitmap) throw new Error(`«${file.name}» ist kein lesbares Bild.`);
   try {
     const c = cropFor(bitmap.width, bitmap.height);
