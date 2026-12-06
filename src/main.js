@@ -688,6 +688,7 @@ app.addEventListener("submit", async (e) => {
   if (kind === "invite") return guarded("Anlegen …", async () => {
     await A.call("invite", { name: v.name, email: v.email });
     S.tenants = await A.tenants(); S.adminData = null;
+    if (!S.tenant) { S.tenant = S.tenants[0] ?? null; if (S.tenant) await loadTenant(true); }   // first company: open it right away
     f.reset();
     flash(`«${v.name}» angelegt. ${v.email} kann sich jetzt anmelden.`);
   });
