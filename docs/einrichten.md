@@ -99,7 +99,7 @@ Gleich wie beim Cockpit (`01_Firma\cockpit\docs\hosting.md`):
 
 1. Du meldest dich auf `updraft.setqnh.ch` an (gleiche E-Mail wie im Cockpit). Du siehst den Reiter «QNH».
 2. Dort unter «Neue Firma»: Firmenname und E-Mail, dann «Anlegen». Das legt auch sein Konto an.
-3. Der Kunde meldet sich auf `updraft.setqnh.ch` an (Link oder 6-stelliger Code per E-Mail) und macht die drei Schritte, die oben in «Woche» stehen: Profil, mindestens 5 Fotos oder Videos, Instagram verbinden.
+3. Der Kunde meldet sich auf `updraft.setqnh.ch` an (Link oder Code per E-Mail) und macht die drei Schritte, die oben in «Woche» stehen: Profil, mindestens 5 Fotos oder Videos, Instagram verbinden.
 4. Danach «Vorschläge für die nächsten 7 Tage». Nach etwa einer Minute stehen die Beiträge da.
 
 ## Schritt 7: Erster Test (10 Min)

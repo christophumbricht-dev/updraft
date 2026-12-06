@@ -139,8 +139,8 @@ function loginView() {
         <button class="primary" ${S.busy ? "disabled" : ""}>Anmelde-Link senden</button>
       </form>`
       : `<form data-form="code" class="card">
-        <p>Wir haben dir an <b>${esc(sent)}</b> eine E-Mail geschickt. Tippe auf den Link darin. Steht ein 6-stelliger Code drin, kannst du ihn auch hier eingeben.</p>
-        <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" data-k="login-code"></label>
+        <p>Wir haben dir an <b>${esc(sent)}</b> eine E-Mail geschickt. Tippe auf den Link darin. Steht ein Code drin, kannst du ihn auch hier eingeben.</p>
+        <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" data-k="login-code"></label>
         <button class="primary">Anmelden</button>
         <button type="button" class="link" data-action="login-again">Andere E-Mail</button>
       </form>`}
