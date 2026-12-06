@@ -8,6 +8,6 @@ $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless `
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew -Priority 7
-$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited  # Interactive: no admin needed; the gaming PC stays signed in (like «QNH Render-Helfer»)
 Register-ScheduledTask -TaskName 'QNH KMU-Video' -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 "QNH KMU-Video registriert (alle 5 Minuten, niedrige Priorität)"
