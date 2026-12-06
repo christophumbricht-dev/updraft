@@ -122,10 +122,8 @@ function page() {
     ${S.busy ? `<div class="busy" role="status"><span class="spin"></span>${esc(S.busy)}</div>` : ""}
     <main class="wrap ${S.busy ? "locked" : ""}">${view}</main>
     <nav class="tabs">
-      ${[["woche", "Woche"], ["medien", "Medien"], ["+"], ["profil", "Profil"], ["zahlen", "Zahlen"], ...(S.admin ? [["qnh", "QNH"]] : [])]
-        .map(([k, l]) => k === "+"
-          ? (S.tenant ? `<label class="fab" title="Fotos und Videos hinzufügen">${ICON.plus}<span class="sr">Fotos und Videos hinzufügen</span><input type="file" accept="${ACCEPT}" multiple data-action="upload" hidden></label>` : "")
-          : `<a href="#${k}" class="${route() === k || (k === "medien" && route() === "fotos") ? "on" : ""}">${ICON[k]}<span>${l}</span></a>`).join("")}
+      ${[["woche", "Woche"], ["medien", "Medien"], ["profil", "Profil"], ["zahlen", "Zahlen"], ...(S.admin ? [["qnh", "QNH"]] : [])]
+        .map(([k, l]) => `<a href="#${k}" class="${route() === k || (k === "medien" && route() === "fotos") ? "on" : ""}">${ICON[k]}<span>${l}</span></a>`).join("")}
     </nav>`;
 }
 
