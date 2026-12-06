@@ -34,7 +34,7 @@ jobs:
         run: npm run test:functions
       - run: npm run build
       - name: No secret key in the built site
-        run: "! grep -rIl 'service_role\|sk-ant-' dist"
+        run: "! grep -rIlE 'service_role|sk-ant-' dist"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
