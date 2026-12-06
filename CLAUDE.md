@@ -21,6 +21,7 @@ Name «Updraft» (Christoph 3.12.2026). Intern bleibt «kmu»: Ordner `02_Apps\K
   - Grenzen Gratis-Plan (supabase.com/pricing, 6.12.2026): Datenbank 500 MB, Speicher 1 GB, Egress 5 GB/Monat, 500'000 Funktionsaufrufe/Monat, 50'000 aktive Nutzer, Pause nach 1 Woche ohne Aktivität. Updraft-Medien liegen in R2, nie im Supabase-Speicher. Neue Cron-Jobs nicht öfter als alle 10 Minuten.
   - Anmelde-Mails: Ohne eigenes SMTP schickt Supabase nur an Mitglieder des Supabase-Teams, höchstens 2 Mails pro Stunde, nicht für Produktion gedacht (supabase.com/docs/guides/auth/auth-smtp). Kunden brauchen deshalb ein eigenes SMTP, bevor sie sich anmelden können.
   - Jede neue Tabelle: RLS an, Rechte ausdrücklich vergeben (auch `service_role`, QNH Core gibt sie nicht mehr automatisch), Trigger-Funktionen ohne EXECUTE für anon/authenticated.
+  - Verbrauch: Reiter «QNH» zeigt Datenbank, Speicher und Konten von ganz QNH Core (gelb ab 70 %, rot ab 85 %, `usage.ts`, `kmu_supabase_usage`). Der Video-Helfer am Gaming-PC prüft einmal am Tag und schreibt bei Gelb oder Rot `02_AppsKMU-Socialsupabase-warnung.md` fürs Morgenbriefing (bei Grün wird sie gelöscht).
   - Nach jeder Migration `npx.cmd supabase db advisors --remote=ermlfcvlaxaruhxczfek` laufen lassen; bei `kmu_` darf nur `kmu_can_access` (gewollt) stehen.
   - Kein Spam: Updraft postet nur auf Konten, deren Inhaber angemeldet und freigegeben haben, nichts ohne menschliche Freigabe.
 - Oberfläche Deutsch (Kundinnen und Kunden), Code und Commits Englisch.

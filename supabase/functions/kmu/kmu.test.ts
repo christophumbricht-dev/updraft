@@ -3,6 +3,7 @@ import { MAX_WEEKS, nextWeek, openSlots, pickPhoto, pickTopic, planRange, planWe
 import { compose, swissClean, userText, costUsd } from "./ai.ts";
 import { authUrl, connect, newState, STATE_RE } from "./instagram.ts";
 import { scrubToken } from "./graph.ts";
+import { meters } from "./usage.ts";
 import { MAX_RUNS, publishDue, type Medium, type Post, type Store } from "./publish.ts";
 import { key, uploadFiles } from "./media.ts";
 import { parseInsights } from "./stats.ts";
@@ -325,4 +326,12 @@ Deno.test("publish: an earlier container that is not online is forgotten, then p
     new URL(String(input)).pathname.endsWith("/c9") ? Response.json({ status_code: "EXPIRED" }) : ig.fetchFn(input, init);
   assertEquals((await run(store, fetchFn))[0].status, "published");
   assertEquals(post.old_containers, []);
+});
+
+Deno.test("Supabase usage: green, yellow from 70 %, red from 85 %, worst one counts", () => {
+  const mb = 1024 ** 2;
+  assertEquals(meters({ db_bytes: 42 * mb, storage_bytes: 527 * mb, users: 30 }).level, "ok");
+  const y = meters({ db_bytes: 360 * mb, storage_bytes: 100 * mb, users: 1 });
+  assertEquals([y.level, y.meters[0].level, y.meters[0].pct], ["gelb", "gelb", 72]);
+  assertEquals(meters({ db_bytes: 1, storage_bytes: 900 * mb, users: 1 }).level, "rot");
 });

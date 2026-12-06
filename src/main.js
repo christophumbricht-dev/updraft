@@ -491,6 +491,7 @@ function adminView() {
   if (d?.error) return failedCard("QNH", d.error, "reload-admin");
   if (!d?.list) { if (!d) setTimeout(loadAdmin, 0); return `<section class="card"><h1>QNH</h1><p>Wird geladen …</p></section>`; }
   return `<section class="head-row"><h1>QNH: Pilot</h1><p class="lead">Nur für dich sichtbar. Kennzahlen seit Start jeder Firma.</p><p class="hint">Angemeldet als ${esc(S.session.user.email)}. <button class="quiet" data-action="logout">Abmelden</button></p></section>
+    ${usageCard(d.usage)}
     ${d.list.map(({ t, k, waiting }) => `<section class="card">
       <h2>${esc(t.name)} ${t.ig_user_id ? `<small>@${esc(t.ig_username ?? "")}</small>` : `<small class="err">Instagram fehlt</small>`}</h2>
       <div class="tiles small">
@@ -513,13 +514,24 @@ function adminView() {
       <p class="hint">Danach meldet sich die Person hier mit dieser E-Mail an. Für Instagram trägst du sie zuerst in der Meta-App als Tester ein (docs/einrichten.md).</p>
     </form>`;
 }
+// QNH Core in the free plan: yellow from 70 %, red from 85 % (the whole project, cockpit included)
+const SIZE = (n, key) => key === "users" ? Number(n).toLocaleString("de-CH") : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${Math.round(n / 1024 ** 2)} MB`;
+function usageCard(u) {
+  if (!u) return "";
+  if (u.error) return `<section class="card"><h2>Supabase</h2><p class="err">${esc(u.error)}</p></section>`;
+  const note = { ok: "Alles im grünen Bereich.", gelb: "Gelb: über 70 %. Bald aufräumen oder über den Pro-Plan nachdenken.", rot: "Rot: über 85 %. Jetzt handeln, sonst bremst Supabase das Projekt." }[u.level];
+  return `<section class="card usage ${u.level}"><h2>Supabase (Gratis-Plan)</h2>
+    ${u.meters.map((m) => `<div class="meter ${m.level}"><div class="row"><span>${esc(m.label)}</span><span>${SIZE(m.used, m.key)} von ${SIZE(m.limit, m.key)} · ${m.pct} %</span></div>
+      <div class="bar"><i style="width:${Math.min(100, m.pct)}%"></i></div></div>`).join("")}
+    <p class="hint">${note} Ganz QNH Core zählt, auch das Cockpit. Datenverkehr und Funktionsaufrufe stehen nur im Supabase-Dashboard unter «Usage».</p></section>`;
+}
 async function loadAdmin() {
   if (S.adminData) return;
   S.adminData = { loading: true };
   render();
   try {
-    const list = await A.tenants();
-    S.adminData = { list: await Promise.all(list.map(async (t) => {
+    const [list, usage] = await Promise.all([A.tenants(), A.call("supabase-usage").catch((err) => ({ error: err.message }))]);
+    S.adminData = { usage, list: await Promise.all(list.map(async (t) => {
       const [posts, activity, usage, media] = await Promise.all([A.allPosts(t.id), A.activity(t.id), A.usage(t.id), A.media(t.id)]);
       return {
         t, waiting: media.filter((m) => ["uploaded", "processing"].includes(m.status)).length,

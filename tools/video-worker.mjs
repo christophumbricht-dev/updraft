@@ -9,7 +9,8 @@
 // Runs every 5 minutes as the Windows task «QNH KMU-Video» (tools/video-worker-task.ps1). Log: %USERPROFILE%\.qnh-machine\kmu-video.log
 // Sign-in: Christoph's QNH Core admin session of the cockpit tools (01_Firma/cockpit/.qnh-session.json).
 import { spawn } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -149,6 +150,26 @@ if (probeAt > 0) {
 
 const started = Date.now();
 const sb = await signedIn();
+
+// once a day: how full QNH Core is. Yellow or red → a note the morning briefing passes on (Christoph 6.12.2026);
+// green → the note goes away again.
+const WARN = join(HERE, "..", "..", "supabase-warnung.md");
+const STAMP = join(homedir(), ".qnh-machine", "kmu-supabase-check.txt");
+const today = new Date().toISOString().slice(0, 10);
+if (!existsSync(STAMP) || readFileSync(STAMP, "utf8").trim() !== today) {
+  try {
+    const u = await call(sb, "supabase-usage");
+    mkdirSync(join(homedir(), ".qnh-machine"), { recursive: true });
+    writeFileSync(STAMP, today);
+    if (u.level === "ok") rmSync(WARN, { force: true });
+    else {
+      const lines = u.meters.filter((m) => m.level !== "ok").map((m) => `- ${m.label}: ${m.pct} % des Gratis-Plans (${m.level})`);
+      writeFileSync(WARN, [`# Supabase QNH Core: ${u.level === "rot" ? "ROT, jetzt handeln" : "gelb, bald aufräumen"} (${today})`, "",
+        ...lines, "", "Ganz QNH Core zählt, auch das Cockpit. Details: Updraft, Reiter «QNH». Geschrieben von tools/video-worker.mjs (Updraft).", ""].join("\n"));
+    }
+    log("Supabase", u.level, u.meters.map((m) => `${m.key} ${m.pct} %`).join(", "));
+  } catch (err) { log("Supabase-Prüfung ging nicht", err.message); }
+}
 let n = 0;
 while (Date.now() - started < LIMIT_MS) {
   const { job: j } = await call(sb, "worker-next");

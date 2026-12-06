@@ -28,6 +28,7 @@ import { scrubToken } from "./graph.ts";
 import { germanError, publishDue, type Post, type Store } from "./publish.ts";
 import { propose, rewrite, UserError } from "./proposals.ts";
 import { accountStats } from "./stats.ts";
+import { meters } from "./usage.ts";
 import { MAX_WEEKS, nextWeek, planRange } from "./slots.ts";
 import {
   allFiles, exists, key, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, r2FromEnv, remove, sign, uploadFiles, urls, VIDEO_EXT, VIDEO_OUT,
@@ -296,7 +297,7 @@ async function workerDone(body: Record<string, unknown>) {
 }
 
 const CRON_OPS = new Set(["publish", "refresh-tokens", "weekly"]);
-const ADMIN_OPS = new Set(["invite", "add-member", "publish-now", "worker-next", "worker-done"]);
+const ADMIN_OPS = new Set(["invite", "add-member", "publish-now", "worker-next", "worker-done", "supabase-usage"]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -419,6 +420,7 @@ Deno.serve(async (req) => {
         return json({ tenant_id: tid });
       }
       case "publish-now": return json({ results: await publishDue(deps(), String(body.post_id ?? "")) });
+      case "supabase-usage": return json({ ...meters(must(await db().rpc("kmu_supabase_usage"))), at: new Date().toISOString() });
       case "worker-next": return json(await workerNext());
       case "worker-done": return json(await workerDone(body));
       default:

@@ -216,3 +216,11 @@ small.tag { display: inline; font: .68rem "IBM Plex Mono", monospace; text-trans
 .opt span { color: var(--soft); font-size: .8rem; line-height: 1.25; }
 .opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .plan-hint { margin: -.4rem 0 1rem; text-align: center; }
+
+/* Supabase usage in the QNH tab */
+.usage .meter { margin: .6rem 0; }
+.usage .row { display: flex; justify-content: space-between; gap: .5rem; font-size: .9rem; }
+.usage .bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; margin-top: .25rem; }
+.usage .bar i { display: block; height: 100%; background: var(--ok); }
+.usage .meter.gelb .bar i { background: var(--warn); } .usage .meter.rot .bar i { background: var(--bad); }
+.usage.gelb { box-shadow: inset 4px 0 0 var(--warn), var(--shadow); } .usage.rot { box-shadow: inset 4px 0 0 var(--bad), var(--shadow); }
