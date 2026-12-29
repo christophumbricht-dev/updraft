@@ -379,6 +379,9 @@ function eventCard() {
 }
 
 function weekView() {
+  if (S.tenant.active === false && !S.admin) return `<section class="card"><h1>Danke, ${esc(S.tenant.name)} ist angemeldet</h1>
+    <p class="lead">QNH schaltet euren Verein in den nächsten Tagen frei. Bis dahin könnt ihr unter <a href="#profil">Profil</a> den Verein beschreiben und unter <a href="#medien">Medien</a> schon Fotos hochladen.</p>
+    <p class="hint">Danach schreibt die KI eure Beiträge und ihr könnt Instagram verbinden.</p></section>`;
   const upcoming = S.posts.filter((p) => ["proposed", "approved", "publishing", "failed"].includes(p.status));
   const done = S.posts.filter((p) => p.status === "published").sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")).slice(0, 6);
   const toCheck = upcoming.filter((p) => p.status === "proposed").length;

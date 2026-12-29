@@ -299,7 +299,7 @@ async function workerDone(body: Record<string, unknown>) {
 
 const SIGNUPS_PER_DAY = 20, CLUBS_PER_DAY = 10;
 const CRON_OPS = new Set(["publish", "refresh-tokens", "weekly"]);
-const ADMIN_OPS = new Set(["invite", "add-member", "publish-now", "worker-next", "worker-done", "supabase-usage"]);
+const ADMIN_OPS = new Set(["set-active", "invite", "add-member", "publish-now", "worker-next", "worker-done", "supabase-usage"]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -362,6 +362,12 @@ Deno.serve(async (req) => {
     if (ADMIN_OPS.has(op) && !(await me.isAdmin())) return json({ error: "Nur für QNH." }, 403);
     const tenantId = String(body.tenant_id ?? "");
     const needTenant = async () => { if (!(await me.canAccess(tenantId))) throw new UserError("Kein Zugriff auf dieses Konto."); };
+    // self-made clubs wait until QNH approves them (Christoph 29.12.2026): no AI, no Instagram before that
+    const needActive = async () => {
+      await needTenant();
+      const { data } = await db().from("kmu_tenants").select("active").eq("id", tenantId).maybeSingle();
+      if (!data?.active && !(await me.isAdmin())) throw new UserError("Euer Verein wartet noch auf die Freischaltung durch QNH. Ihr bekommt eine Nachricht, sobald es losgeht.");
+    };
 
     switch (op) {
       case "create-club": {
@@ -373,12 +379,12 @@ Deno.serve(async (req) => {
         if ((mine ?? 0) > 0) throw new UserError("Du hast schon einen Verein. Weitere richtet QNH ein.");
         const { count: fresh } = await s.from("kmu_tenants").select("id", { count: "exact", head: true }).gt("created_at", new Date(Date.now() - 86400_000).toISOString());
         if ((fresh ?? 0) >= CLUBS_PER_DAY) throw new UserError("Heute sind schon viele Vereine dazugekommen. Bitte morgen nochmals.");
-        const t = must(await s.from("kmu_tenants").insert({ name, monthly_budget_usd: 3, ai_per_day: 10, profile: { branche: "Verein" } }).select("id").single());
+        const t = must(await s.from("kmu_tenants").insert({ name, active: false, monthly_budget_usd: 3, ai_per_day: 10, profile: { branche: "Verein" } }).select("id").single());
         must(await s.from("kmu_members").insert({ tenant_id: t.id, user_id: me.id, role: "owner" }));
         return json({ tenant_id: t.id });
       }
       case "generate": {
-        await needTenant();
+        await needActive();
         const now = new Date();
         let after: Date | null = null;
         if (body.more === true) {
@@ -396,7 +402,7 @@ Deno.serve(async (req) => {
         return json({ ...r, from: range.from.toISOString(), to: range.to.toISOString() });
       }
       case "event": {
-        await needTenant();
+        await needActive();
         const r = await planEvent(aiDeps(), tenantId, (body.event ?? {}) as Record<string, unknown>);
         await db().from("kmu_activity").insert({ tenant_id: tenantId, kind: "generate", user_id: me.id });
         return json(r);
@@ -425,7 +431,7 @@ Deno.serve(async (req) => {
         return json(await accountStats(fetch, token, t.ig_user_id, new Date()));
       }
       case "instagram-url": {
-        await needTenant();
+        await needActive();
         if (!env("KMU_IG_APP_ID") || !env("KMU_IG_APP_SECRET") || !env("KMU_IG_CONFIG_ID")) throw new UserError("Die Instagram-App ist noch nicht eingerichtet (QNH).");
         const s = db();
         const nonce = newState();
@@ -451,6 +457,12 @@ Deno.serve(async (req) => {
         const tid = op === "invite" ? must(await s.from("kmu_tenants").insert({ name }).select("id").single()).id : tenantId;
         must(await s.from("kmu_members").upsert({ tenant_id: tid, user_id: uid, role: op === "invite" ? "owner" : "member" }));
         return json({ tenant_id: tid });
+      }
+      case "set-active": {
+        if (!UUID.test(tenantId)) throw new UserError("Unbekannter Verein.");
+        const active = body.active === true;
+        must(await db().from("kmu_tenants").update({ active }).eq("id", tenantId));
+        return json({ tenant_id: tenantId, active });
       }
       case "publish-now": return json({ results: await publishDue(deps(), String(body.post_id ?? "")) });
       case "supabase-usage": return json({ ...meters(must(await db().rpc("kmu_supabase_usage"))), at: new Date().toISOString() });
