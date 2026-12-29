@@ -5,7 +5,7 @@ import { authUrl, connect, newState, STATE_RE } from "./instagram.ts";
 import { scrubToken } from "./graph.ts";
 import { meters } from "./usage.ts";
 import { MAX_RUNS, publishDue, type Medium, type Post, type Store } from "./publish.ts";
-import { key, uploadFiles } from "./media.ts";
+import { key, MAX_FILES_WAITING, uploadFiles, waitingRoom } from "./media.ts";
 import { parseInsights } from "./stats.ts";
 
 Deno.test("Swiss time: winter, summer and the night the clock changes", () => {
@@ -358,4 +358,13 @@ Deno.test("event: past events and missing fields are refused", () => {
   assertThrows(() => readEvent({ title: "x", date: "2027-01-01", time: "8 Uhr", media_id: "m" }));
   const e = readEvent({ title: "x", date: "2027-01-01", media_id: "m" });
   assertThrows(() => eventTimes(e, { postTime: "18:00", storyTime: "12:00", now: new Date("2027-01-02T10:00:00Z") }));
+});
+
+Deno.test("a club waiting for QNH keeps at most 30 files", () => {
+  assertEquals(MAX_FILES_WAITING, 30);
+  assertEquals(waitingRoom(0, 20), null);
+  assertEquals(waitingRoom(10, 20), null);
+  assert(waitingRoom(25, 6)?.includes("noch 5"));
+  assert(waitingRoom(30, 1)?.includes("höchstens 30"));
+  assert(!waitingRoom(30, 1)?.includes("noch"));
 });

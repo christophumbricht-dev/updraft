@@ -161,7 +161,7 @@ function page() {
           <div class="actions"><button class="primary">Verein anlegen und weiter</button></div></form>
         <p class="hint">Ist dein Verein schon bei CluPdraft? Dann leg ihn nicht nochmals an. Schreib an hello@setqnh.ch, QNH fügt dich dort hinzu.</p>
         <button class="quiet" data-action="logout">Abmelden</button></section>`
-    : r === "start" || needStart() ? startScreen()
+    : !S.tenant.profile?.blocked && (r === "start" || needStart()) ? startScreen()
     : r === "medien" || r === "fotos" ? mediaView() : r === "profil" ? profileView() : r === "zahlen" ? statsView() : weekView();
   return `
     <header class="top">
@@ -400,6 +400,9 @@ function eventCard() {
 }
 
 function weekView() {
+  if (S.tenant.active === false && S.tenant.profile?.blocked && !S.admin) return `<section class="card"><h1>Euer Zugang ist gesperrt</h1>
+    <p class="lead">QNH hat ${esc(S.tenant.name)} gesperrt. Die KI schreibt nichts, und es wird nichts gepostet.</p>
+    <p>Fragen dazu an <a href="mailto:hello@setqnh.ch">hello@setqnh.ch</a>.</p></section>`;
   if (S.tenant.active === false && !S.admin) return journeyCard();
   const upcoming = S.posts.filter((p) => ["proposed", "approved", "publishing", "failed"].includes(p.status));
   const done = S.posts.filter((p) => p.status === "published").sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")).slice(0, 6);
@@ -440,6 +443,7 @@ function mediaView() {
       <label class="button primary upload">${ICON.plus} Fotos und Videos hinzufügen<input type="file" accept="${ACCEPT}" multiple data-action="upload" hidden></label>
       <p class="hint">Nur, was du verwenden darfst. Personen nur mit ihrem Einverständnis. Fotos schneiden wir für Instagram zu. Videos am besten hochkant, 10 bis 60 Sekunden; aus ihnen werden Reels und Stories.</p>
       <p class="hint"><b>Videos werden nach dem Posten gelöscht.</b> Fotos bleiben, bis du sie löschst.</p>
+      ${S.tenant.active === false && !S.admin ? `<p class="hint">Bis zur Freischaltung höchstens 30 Fotos und Videos.</p>` : ""}
     </section>
     <div class="grid">${S.media.map((m) => `<figure class="ph">
       <div class="vwrap">${still(m, "", "")}${m.kind === "video" && thumbOf(m) ? `<span class="badge">${ICON.play}${duration(m.duration_s)}</span>` : ""}</div>
@@ -559,8 +563,12 @@ async function loadStats() {
 
 // self-made clubs wait here until Christoph approves them (29.12.2026)
 function pendingCard(d) {
-  const wait = d.list.filter(({ t }) => t.active === false);
-  if (!wait.length) return `<section class="card"><h2>Neue Vereine</h2><p class="hint">Niemand wartet auf eine Freischaltung.</p></section>`;
+  const wait = d.list.filter(({ t }) => t.active === false && !t.profile?.blocked);
+  const blocked = d.list.filter(({ t }) => t.active === false && t.profile?.blocked);
+  const blockedCard = blocked.length ? `<section class="card"><h2>Gesperrt · ${blocked.length}</h2>${blocked.map(({ t }) => `<div class="pending"><b>${esc(t.name)}</b>
+      <span class="hint">${esc((d.emails[t.id] ?? []).join(", ") || "keine Person")}</span>
+      <div class="actions"><button class="quiet" data-action="set-active" data-id="${t.id}" data-on="1">Wieder freischalten</button></div></div>`).join("")}</section>` : "";
+  if (!wait.length) return `<section class="card"><h2>Neue Vereine</h2><p class="hint">Niemand wartet auf eine Freischaltung.</p></section>${blockedCard}`;
   return `<section class="card"><h2>Warten auf Freischaltung · ${wait.length}</h2>
     ${wait.map(({ t }) => `<div class="pending">
       <b>${esc(t.name)}</b>
@@ -570,7 +578,7 @@ function pendingCard(d) {
       <span class="hint">Instagram: ${t.profile?.instagram ? esc(t.profile.instagram) : "noch nicht angegeben"}</span>
       <div class="actions"><button class="primary" data-action="set-active" data-id="${t.id}" data-on="1">Freischalten</button>
         <button class="quiet" data-action="open-tenant" data-id="${t.id}">Ansehen</button></div></div>`).join("")}
-    <p class="hint">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App.</p></section>`;
+    <p class="hint">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App.</p></section>${blockedCard}`;
 }
 
 function adminView() {

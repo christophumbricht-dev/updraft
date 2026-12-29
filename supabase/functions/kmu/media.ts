@@ -80,3 +80,11 @@ export async function stills(r2: R2, fetchFn: FetchFn, m: MediaRow): Promise<str
   if (!out.length) throw new Error("Ein Foto oder Video liess sich nicht laden. Bitte unter «Medien» prüfen.");
   return out;
 }
+
+// a club that QNH has not approved yet may keep only this many files (Christoph 29.12.2026: strangers can sign up)
+export const MAX_FILES_WAITING = 30;
+export function waitingRoom(have: number, adding: number): string | null {
+  return have + adding > MAX_FILES_WAITING
+    ? `Vor der Freischaltung gehen höchstens ${MAX_FILES_WAITING} Fotos und Videos${have < MAX_FILES_WAITING ? `, noch ${MAX_FILES_WAITING - have}` : ""}. Nach der Freischaltung gibt es mehr Platz.`
+    : null;
+}

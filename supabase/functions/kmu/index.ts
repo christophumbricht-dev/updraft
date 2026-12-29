@@ -32,7 +32,7 @@ import { accountStats } from "./stats.ts";
 import { meters } from "./usage.ts";
 import { MAX_WEEKS, nextWeek, planRange } from "./slots.ts";
 import {
-  allFiles, exists, key, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, r2FromEnv, remove, sign, uploadFiles, urls, VIDEO_EXT, VIDEO_OUT,
+  allFiles, exists, key, MAX_IMAGE_BYTES, waitingRoom, MAX_VIDEO_BYTES, r2FromEnv, remove, sign, uploadFiles, urls, VIDEO_EXT, VIDEO_OUT,
   type MediaRow, type R2,
 } from "./media.ts";
 
@@ -366,7 +366,7 @@ Deno.serve(async (req) => {
     const needActive = async () => {
       await needTenant();
       const { data } = await db().from("kmu_tenants").select("active").eq("id", tenantId).maybeSingle();
-      if (!data?.active && !(await me.isAdmin())) throw new UserError("Euer Verein wartet noch auf die Freischaltung durch QNH. Ihr bekommt eine Nachricht, sobald es losgeht.");
+      if (!data?.active && !(await me.isAdmin())) throw new UserError("Euer Verein wartet noch auf die Freischaltung durch QNH. Ihr seht es in der App, sobald es losgeht.");
     };
 
     switch (op) {
@@ -416,7 +416,16 @@ Deno.serve(async (req) => {
         await db().from("kmu_activity").insert({ tenant_id: post.tenant_id, kind: "rewrite", user_id: me.id, post_id: postId });
         return json(r);
       }
-      case "media-upload": await needTenant(); return json(await mediaUpload(tenantId, body.items));
+      case "media-upload": {
+        await needTenant();
+        const { data: t } = await db().from("kmu_tenants").select("active").eq("id", tenantId).maybeSingle();
+        if (!t?.active && !(await me.isAdmin())) {
+          const { count } = await db().from("kmu_media").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId);
+          const problem = waitingRoom(count ?? 0, Array.isArray(body.items) ? body.items.length : 0);
+          if (problem) throw new UserError(problem);
+        }
+        return json(await mediaUpload(tenantId, body.items));
+      }
       case "media-done": await needTenant(); return json(await mediaDone(tenantId, String(body.id ?? ""), body));
       case "media-urls": await needTenant(); return json(await mediaUrls(tenantId));
       case "media-delete": await needTenant(); return json(await mediaDelete(tenantId, String(body.id ?? "")));
@@ -472,7 +481,10 @@ Deno.serve(async (req) => {
       case "set-active": {
         if (!UUID.test(tenantId)) throw new UserError("Unbekannter Verein.");
         const active = body.active === true;
-        must(await db().from("kmu_tenants").update({ active }).eq("id", tenantId));
+        // «blocked» tells the club apart from one still waiting; the customer cannot turn active on, so the mark is only for the text
+        const { data: row } = await db().from("kmu_tenants").select("profile").eq("id", tenantId).maybeSingle();
+        const profile = { ...(row?.profile ?? {}), blocked: !active };
+        must(await db().from("kmu_tenants").update({ active, profile }).eq("id", tenantId));
         return json({ tenant_id: tenantId, active });
       }
       case "publish-now": return json({ results: await publishDue(deps(), String(body.post_id ?? "")) });
