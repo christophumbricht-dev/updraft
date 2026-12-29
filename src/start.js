@@ -2,8 +2,8 @@
 // The answers fill the profile and the rhythm; the AI writes from them. Draft kept in the browser until «Fertig».
 import { esc } from "./logic.js";
 
-const ZIELE = ["Mehr Leute in den Laden", "Mehr Anfragen oder Buchungen", "In der Region bekannter werden", "Stammkunden auf dem Laufenden halten", "Neue Mitarbeitende finden"];
-const THEMEN = ["Produkte", "Neues im Sortiment", "Blick hinter die Kulissen", "Arbeit und Handwerk", "Das Team", "Tipps und Wissen", "Ort und Umgebung", "Saison und Anlässe", "Kundenprojekte (mit Einverständnis)"];
+const ZIELE = ["Mehr Besucher an unseren Anlässen", "Neue Mitglieder gewinnen", "Im Dorf bekannter werden", "Mitglieder auf dem Laufenden halten", "Sponsoren und Gönner zeigen", "Helferinnen und Helfer finden"];
+const THEMEN = ["Anlässe und Termine", "Training und Proben", "Blick hinter die Kulissen", "Mitglieder und Vorstand", "Erfolge und Rückblicke", "Nachwuchs und Jugend (ohne Namen von Kindern)", "Sponsoren und Dank", "Ort und Umgebung", "Geschichte des Vereins"];
 const DAYS = [[1, "Mo"], [2, "Di"], [3, "Mi"], [4, "Do"], [5, "Fr"], [6, "Sa"], [7, "So"]];
 
 const lines = (v) => String(v ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -62,8 +62,8 @@ export function tenantPatch(t, a) {
 
 // what must be there before going on (null = fine)
 export function stepProblem(step, a) {
-  if (step === 0 && !a.name) return "Bitte den Namen der Firma angeben.";
-  if (step === 1 && !a.angebot) return "Bitte kurz sagen, was du anbietest.";
+  if (step === 0 && !a.name) return "Bitte den Namen des Vereins angeben.";
+  if (step === 1 && !a.angebot) return "Bitte kurz sagen, was euer Verein macht.";
   if (step === 3 && !list(a.themen).length && !lines(a.themen_eigen).length) return "Bitte mindestens ein Thema wählen oder selbst schreiben.";
   if (step === 5 && !list(a.day).length) return "Bitte mindestens einen Tag wählen.";
   return null;
@@ -76,18 +76,18 @@ const checks = (name, options, a) => `<div class="choice">${options.map((o) => `
 const radios = (name, options, a) => `<div class="choice cards">${options.map(([v, title, text]) => `<label class="opt"><input type="radio" name="${name}" value="${v}" ${String(a[name]) === v ? "checked" : ""}><b>${title}</b>${text ? `<span>${text}</span>` : ""}</label>`).join("")}</div>`;
 
 export const STEPS = [
-  ["Deine Firma", (a) => `<p class="lead">Ein paar Fragen, etwa 5 Minuten. Daraus schreibt die KI deine Beiträge. Sie erfindet nichts dazu.</p>
-    ${input("name", "Name der Firma", a, { max: 120 })}
-    ${input("branche", "Branche", a, { ph: "z. B. Bäckerei, Velowerkstatt, Coiffeur" })}
+  ["Dein Verein", (a) => `<p class="lead">Ein paar Fragen, etwa 5 Minuten. Daraus schreibt die KI deine Beiträge. Sie erfindet nichts dazu.</p>
+    ${input("name", "Name des Vereins", a, { max: 120 })}
+    ${input("branche", "Art des Vereins", a, { ph: "z. B. Turnverein, Musikgesellschaft, Fussballclub" })}
     ${input("ort", "Ort", a, { ph: "z. B. Thun" })}`],
-  ["Was du anbietest", (a) => `${area("angebot", "Was bekommt man bei dir?", a, { rows: 4, hint: "Produkte und Leistungen, so wie du es einer Kundin erzählen würdest", ph: "z. B. Brot, Zopf und Gipfeli, alles von Hand, jeden Morgen frisch" })}
-    ${area("besonders", "Was ist bei dir anders als bei anderen?", a, { hint: "optional", ph: "z. B. Sauerteig seit 1952, Mehl aus der Region" })}`],
+  ["Was ihr macht", (a) => `${area("angebot", "Was macht euer Verein?", a, { rows: 4, hint: "so, wie du es einem neuen Mitglied erzählen würdest", ph: "z. B. Turnen für alle ab 5 Jahren, Riegen für Kinder, Aktive und Senioren" })}
+    ${area("besonders", "Was ist bei euch besonders?", a, { hint: "optional", ph: "z. B. gegründet 1898, eigener Turnplatz, Turnfest jedes Jahr" })}`],
   ["Was soll Instagram bringen?", (a) => `<p class="hint">Mehrere möglich.</p>${checks("ziel", ZIELE, a)}
     ${area("ziel_eigen", "Etwas anderes?", a, { rows: 2 })}
-    ${input("zielgruppe", "Wen willst du erreichen?", a, { ph: "z. B. Familien im Quartier, Velopendler" })}`],
+    ${input("zielgruppe", "Wen willst du erreichen?", a, { ph: "z. B. Familien im Dorf, neue Mitglieder, Sponsoren" })}`],
   ["Was zeigst du gern?", (a) => `<p class="hint">Daraus wählt die KI die Themen. Mehrere möglich.</p>${checks("themen", THEMEN, a)}
-    ${area("themen_eigen", "Eigene Themen (eins pro Zeile)", a, { rows: 3, ph: "z. B. Brot der Woche" })}
-    ${area("regelmaessig", "Gibt es etwas, das regelmässig passiert?", a, { rows: 2, hint: "optional", ph: "z. B. Wochenmarkt am Samstag, Saisonmenü, Kurse" })}`],
+    ${area("themen_eigen", "Eigene Themen (eins pro Zeile)", a, { rows: 3, ph: "z. B. Training, Vorstand stellt sich vor" })}
+    ${area("regelmaessig", "Gibt es etwas, das regelmässig passiert?", a, { rows: 2, hint: "optional", ph: "z. B. Training Dienstag 19:00 in der Turnhalle" })}`],
   ["Wie du klingst", (a) => `<h3>Anrede</h3>${radios("anrede", [["du", "du", "locker, persönlich"], ["Sie", "Sie", "höflich, klassisch"]], a)}
     <h3>Ton</h3>${radios("ton", [["herzlich", "herzlich", "warm, nahbar"], ["locker", "locker", "mit einem Augenzwinkern"], ["sachlich", "sachlich", "kurz und klar"]], a)}
     <h3>Emojis</h3>${radios("emojis", [["keine", "keine", ""], ["wenige", "wenige", ""], ["gerne", "gerne", ""]], a)}
@@ -99,7 +99,7 @@ export const STEPS = [
     <h3>Stories pro Woche</h3><p class="hint">Kurz und 24 Stunden sichtbar, ohne Text.</p>
     ${radios("stories_per_week", [["0", "keine", ""], ["2", "2", ""], ["5", "5", ""]], a)}
     ${input("story_time", "Uhrzeit Stories", a, { type: "time" })}`],
-  ["Zum Schluss", (a) => `${area("hashtags", "Deine Hashtags", a, { rows: 2, hint: "optional", ph: "#thun #bäckereithun" })}
+  ["Zum Schluss", (a) => `${area("hashtags", "Deine Hashtags", a, { rows: 2, hint: "optional", ph: "#untersiggenthal #turnverein" })}
     ${input("hinweis", "Hinweis am Schluss", a, { hint: "optional, z. B. Telefon oder «Link im Profil»" })}
     ${input("website", "Website", a, { hint: "optional" })}
     ${area("nogos", "Was soll nie vorkommen?", a, { rows: 2, hint: "optional, z. B. Preise, Mitbewerber, bestimmte Wörter" })}

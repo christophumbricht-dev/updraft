@@ -26,8 +26,13 @@ const must = ({ data, error }) => { if (error) throw new Error(german(error.mess
 // ---------- sign-in: link or 6-digit code from the e-mail, no self sign-up ----------
 export async function session() { return (await sb.auth.getSession()).data.session; }
 export async function sendLink(email) {
-  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
-  if (error) throw new Error(/signups not allowed|not found/i.test(error.message) ? "Diese E-Mail-Adresse ist nicht freigeschaltet. Bitte bei QNH melden." : german(error.message));
+  let { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+  if (error && /signups not allowed|not found/i.test(error.message)) {
+    // new here: the server creates the login (signups are off for QNH Core), then the code mail goes out
+    await call("signup", { email });
+    ({ error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } }));
+  }
+  if (error) throw new Error(german(error.message));
 }
 export async function verifyCode(email, token) { must(await sb.auth.verifyOtp({ email, token, type: "email" })); }
 export async function signOut() { await sb.auth.signOut({ scope: "local" }); }

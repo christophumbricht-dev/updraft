@@ -146,13 +146,19 @@ function page() {
   if (!S.session) return loginView();
   const r = route();
   const view = r === "qnh" && S.admin ? adminView()
-    : !S.tenant ? `<section class="card"><p>Für dein Konto ist noch keine Firma eingerichtet. Bitte bei QNH melden.</p><button class="quiet" data-action="logout">Abmelden</button></section>`
+    : !S.tenant ? `<section class="card">
+        <h1>Willkommen bei CluPdraft</h1>
+        <p class="lead">Leg deinen Verein an. Danach beschreibst du ihn kurz, lädst Fotos hoch und verbindest Instagram.</p>
+        <form data-form="create-club"><label>Name des Vereins<input name="name" maxlength="120" required placeholder="z. B. Musikgesellschaft Beispiel"></label>
+          <div class="actions"><button class="primary">Verein anlegen</button></div></form>
+        <p class="hint">Gehörst du zu einem Verein, der schon dabei ist? Dann soll dich jemand von dort einladen lassen (bei QNH melden).</p>
+        <button class="quiet" data-action="logout">Abmelden</button></section>`
     : r === "start" || needStart() ? startScreen()
     : r === "medien" || r === "fotos" ? mediaView() : r === "profil" ? profileView() : r === "zahlen" ? statsView() : weekView();
   return `
     <header class="top">
       <div class="brand"><img src="./icon.svg" alt="" width="40" height="40"><div><b>CluPdraft</b><span>Social Media für Vereine</span></div></div>
-      ${S.tenants.length > 1 ? `<select class="firm" data-action="switch" aria-label="Firma">${S.tenants.map((t) => `<option value="${t.id}" ${t.id === tid() ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`
+      ${S.tenants.length > 1 ? `<select class="firm" data-action="switch" aria-label="Verein">${S.tenants.map((t) => `<option value="${t.id}" ${t.id === tid() ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`
         : S.tenant ? `<a class="avatar" href="#profil" title="${esc(S.tenant.name)}">${initial(S.tenant.name)}</a>` : ""}
     </header>
     ${DEMO ? `<div class="demo-note">Demo mit Beispieldaten. Nichts wird gespeichert oder veröffentlicht.</div>` : ""}
@@ -435,14 +441,14 @@ function profileView() {
            <button class="primary" data-action="ig-connect">Instagram verbinden</button>`}
     </section>
     <form class="card" data-form="profile">
-      <h2>Deine Firma</h2>
+      <h2>Dein Verein</h2>
       <p class="hint"><a href="#start">Startfragen nochmals durchgehen</a> (ändert die Angaben hier).</p>
-      ${FIELD("name", "Name der Firma", t.name, { req: true, max: 120 })}
+      ${FIELD("name", "Name des Vereins", t.name, { req: true, max: 120 })}
       ${FIELD("branche", "Branche", p.branche, { hint: "z. B. Bäckerei, Velowerkstatt, Coiffeur" })}
       ${FIELD("ort", "Ort", p.ort)}
       ${FIELD("angebot", "Was bietest du an?", p.angebot, { area: true, req: true, hint: "Produkte, Leistungen, was man bei dir bekommt" })}
       ${FIELD("besonders", "Was ist bei dir besonders?", p.besonders, { area: true })}
-      ${FIELD("ziel", "Was soll Instagram bringen?", p.ziel, { area: true, rows: 2, hint: "eins pro Zeile, z. B. Mehr Leute in den Laden" })}
+      ${FIELD("ziel", "Was soll Instagram bringen?", p.ziel, { area: true, rows: 2, hint: "eins pro Zeile, z. B. Neue Mitglieder gewinnen" })}
       ${FIELD("zielgruppe", "Für wen?", p.zielgruppe, { hint: "z. B. Familien im Quartier, Velopendler" })}
       ${FIELD("themen", "Themen für Beiträge", p.themen, { area: true, rows: 5, req: true, hint: "eins pro Zeile, z. B. Neues im Sortiment, Blick in die Werkstatt, Tipps" })}
       ${FIELD("regelmaessig", "Was passiert regelmässig?", p.regelmaessig, { area: true, rows: 2, hint: "z. B. Wochenmarkt am Samstag, Saisonmenü" })}
@@ -532,8 +538,8 @@ function adminView() {
       <form class="panel" data-form="add-member" data-id="${t.id}"><label>Weitere Person (E-Mail)<input name="email" type="email" required data-k="am-${t.id}"></label><button>Hinzufügen</button></form>
     </section>`).join("")}
     <form class="card" data-form="invite">
-      <h2>Neue Firma</h2>
-      <label>Name der Firma<input name="name" required maxlength="120" data-k="inv-name"></label>
+      <h2>Neuer Verein</h2>
+      <label>Name des Vereins<input name="name" required maxlength="120" data-k="inv-name"></label>
       <label>E-Mail der Inhaberin oder des Inhabers<input name="email" type="email" required data-k="inv-email"></label>
       <button class="primary">Anlegen</button>
       <p class="hint">Danach meldet sich die Person hier mit dieser E-Mail an. Für Instagram trägst du sie zuerst in der Meta-App als Tester ein (docs/einrichten.md).</p>
@@ -749,6 +755,13 @@ app.addEventListener("submit", async (e) => {
       flash("Danke! Als Nächstes: unter «Medien» Fotos und Videos hochladen, dann im Profil Instagram verbinden.");
     });
   }
+  if (kind === "create-club") return guarded("Verein anlegen …", async () => {
+    const r = await A.call("create-club", { name: String(v.name ?? "") });
+    S.tenants = await A.tenants();
+    S.tenant = S.tenants.find((t) => t.id === r.tenant_id) ?? S.tenants[0] ?? null;
+    if (S.tenant) await loadTenant(true);
+    location.hash = "start";
+  });
   if (kind === "event") {
     S.eventForm = v;
     if (!S.eventPick) { flash("Bitte noch ein Foto für die Ankündigung antippen.", "error"); return; }

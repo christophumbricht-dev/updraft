@@ -61,15 +61,15 @@ test("pilot KPIs: approval rate, as is, rewrites, time", () => {
 
 test("Startfragen: answers become the profile and the rhythm", async () => {
   const { answersFrom, stepProblem, tenantPatch } = await import("../src/start.js");
-  const t = { name: "Orville", profile: { themen: "Mitfliegen\nProdukte", keep: "x" }, posts_per_week: 3, post_days: [2, 4, 6], post_time: "18:00:00", stories_per_week: 2, story_time: "12:00:00", ai_label: true };
+  const t = { name: "Orville", profile: { themen: "Mitfliegen\nTraining und Proben", keep: "x" }, posts_per_week: 3, post_days: [2, 4, 6], post_time: "18:00:00", stories_per_week: 2, story_time: "12:00:00", ai_label: true };
   const a = answersFrom(t);
-  assert.deepEqual(a.themen, ["Produkte"]);
+  assert.deepEqual(a.themen, ["Training und Proben"]);
   assert.equal(a.themen_eigen, "Mitfliegen");
   assert.equal(stepProblem(5, { ...a, day: [] }), "Bitte mindestens einen Tag wählen.");
-  assert.match(stepProblem(1, { ...a, angebot: "" }), /anbietest/);
-  const p = tenantPatch(t, { ...a, angebot: "Dackel", ziel: ["Mehr Leute in den Laden"], ziel_eigen: "Freunde finden", posts_per_week: "9", day: ["6", "2"], stories_per_week: "0" });
-  assert.equal(p.profile.themen, "Produkte\nMitfliegen");
-  assert.equal(p.profile.ziel, "Mehr Leute in den Laden\nFreunde finden");
+  assert.match(stepProblem(1, { ...a, angebot: "" }), /Verein macht/);
+  const p = tenantPatch(t, { ...a, angebot: "Dackel", ziel: ["Neue Mitglieder gewinnen"], ziel_eigen: "Freunde finden", posts_per_week: "9", day: ["6", "2"], stories_per_week: "0" });
+  assert.equal(p.profile.themen, "Training und Proben\nMitfliegen");
+  assert.equal(p.profile.ziel, "Neue Mitglieder gewinnen\nFreunde finden");
   assert.equal(p.profile.onboarded, true);
   assert.equal(p.profile.keep, "x", "other profile fields stay");
   assert.equal(p.posts_per_week, 7);

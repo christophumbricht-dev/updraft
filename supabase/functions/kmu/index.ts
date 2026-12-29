@@ -297,6 +297,7 @@ async function workerDone(body: Record<string, unknown>) {
   return { ok: true };
 }
 
+const SIGNUPS_PER_DAY = 20, CLUBS_PER_DAY = 10;
 const CRON_OPS = new Set(["publish", "refresh-tokens", "weekly"]);
 const ADMIN_OPS = new Set(["invite", "add-member", "publish-now", "worker-next", "worker-done", "supabase-usage"]);
 
@@ -344,6 +345,18 @@ Deno.serve(async (req) => {
       return json({ results });
     }
 
+    // ---------- self sign-up (public): create the login, the code mail comes from Supabase Auth ----------
+    if (op === "signup") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email) || email.length > 200) throw new UserError("Bitte eine gültige E-Mail-Adresse.");
+      const today = Number(must(await db().rpc("kmu_signups_today")) ?? 0);
+      if (today >= SIGNUPS_PER_DAY) throw new UserError("Heute sind schon viele neue Konten dazugekommen. Bitte morgen nochmals oder bei QNH melden.");
+      const r = await db().auth.admin.createUser({ email, email_confirm: true });
+      // an existing account is fine too, and the answer is the same: nobody can find out who has an account
+      if (r.error && !/already|registered|exists/i.test(r.error.message)) throw new Error(r.error.message);
+      return json({ ok: true });
+    }
+
     const me = await caller(req);
     if (!me) return json({ error: "Bitte anmelden." }, 401);
     if (ADMIN_OPS.has(op) && !(await me.isAdmin())) return json({ error: "Nur für QNH." }, 403);
@@ -351,6 +364,19 @@ Deno.serve(async (req) => {
     const needTenant = async () => { if (!(await me.canAccess(tenantId))) throw new UserError("Kein Zugriff auf dieses Konto."); };
 
     switch (op) {
+      case "create-club": {
+        // one club per person, at most CLUBS_PER_DAY new ones for everybody; smaller AI limits than the pilot
+        const name = String(body.name ?? "").trim().slice(0, 120);
+        if (!name) throw new UserError("Bitte den Namen des Vereins angeben.");
+        const s = db();
+        const { count: mine } = await s.from("kmu_members").select("tenant_id", { count: "exact", head: true }).eq("user_id", me.id);
+        if ((mine ?? 0) > 0) throw new UserError("Du hast schon einen Verein. Weitere richtet QNH ein.");
+        const { count: fresh } = await s.from("kmu_tenants").select("id", { count: "exact", head: true }).gt("created_at", new Date(Date.now() - 86400_000).toISOString());
+        if ((fresh ?? 0) >= CLUBS_PER_DAY) throw new UserError("Heute sind schon viele Vereine dazugekommen. Bitte morgen nochmals.");
+        const t = must(await s.from("kmu_tenants").insert({ name, monthly_budget_usd: 3, ai_per_day: 10, profile: { branche: "Verein" } }).select("id").single());
+        must(await s.from("kmu_members").insert({ tenant_id: t.id, user_id: me.id, role: "owner" }));
+        return json({ tenant_id: t.id });
+      }
       case "generate": {
         await needTenant();
         const now = new Date();
