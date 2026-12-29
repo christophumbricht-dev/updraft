@@ -27,6 +27,7 @@ import { authUrl, connect, newState, STATE_MAX_AGE_MS, STATE_RE } from "./instag
 import { scrubToken } from "./graph.ts";
 import { germanError, publishDue, type Post, type Store } from "./publish.ts";
 import { propose, rewrite, UserError } from "./proposals.ts";
+import { planEvent } from "./events.ts";
 import { accountStats } from "./stats.ts";
 import { meters } from "./usage.ts";
 import { MAX_WEEKS, nextWeek, planRange } from "./slots.ts";
@@ -362,11 +363,17 @@ Deno.serve(async (req) => {
         }
         const from = typeof body.from === "string" && !Number.isNaN(Date.parse(body.from)) ? new Date(body.from) : null;
         const range = planRange(now, { from, after });
-        if (!range) throw new UserError(`Weiter als ${MAX_WEEKS} Wochen im Voraus plant Updraft nicht. Bald geht es wieder weiter.`);
+        if (!range) throw new UserError(`Weiter als ${MAX_WEEKS} Wochen im Voraus plant CluPdraft nicht. Bald geht es wieder weiter.`);
         // 2 captions per call (10 to 30 s each); the app calls again with the same «from» while «remaining» > 0
         const r = await propose(aiDeps(), tenantId, range, { perCall: 2 });
         await db().from("kmu_activity").insert({ tenant_id: tenantId, kind: "generate", user_id: me.id });
         return json({ ...r, from: range.from.toISOString(), to: range.to.toISOString() });
+      }
+      case "event": {
+        await needTenant();
+        const r = await planEvent(aiDeps(), tenantId, (body.event ?? {}) as Record<string, unknown>);
+        await db().from("kmu_activity").insert({ tenant_id: tenantId, kind: "generate", user_id: me.id });
+        return json(r);
       }
       case "rewrite": {
         const postId = String(body.post_id ?? "");

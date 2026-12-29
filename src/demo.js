@@ -130,6 +130,16 @@ export function demoApi(S) {
         sort();
         return { ok: true };
       }
+      if (op === "event") {
+        const e = body.event, d = (k, t) => { const x = new Date(`${e.date}T${t}:00`); x.setDate(x.getDate() + k); return x.toISOString(); };
+        const ann = new Date(d(-7, "18:00")) > new Date() ? d(-7, "18:00") : new Date(Date.now() + 3600000).toISOString();
+        const text = `${e.title} am ${new Date(e.date + "T12:00:00").toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}${e.time ? ` um ${e.time} Uhr` : ""}${e.place ? `, ${e.place}` : ""}.\n\n${e.details || "Kommt vorbei, wir freuen uns auf euch."}\n\n#verein`;
+        S.posts.push({ id: `e${++n}`, format: "post", status: "proposed", scheduled_at: ann, caption: text, media_ids: [e.media_id], alt_text: "" });
+        const st = new Date(d(-1, "12:00")) > new Date(ann) ? d(-1, "12:00") : null;
+        if (st) S.posts.push({ id: `e${++n}`, format: "story", status: "proposed", scheduled_at: st, caption: "", media_ids: [e.media_id], alt_text: "" });
+        sort();
+        return { created: st ? 2 : 1, announce_at: ann, story_at: st };
+      }
       if (op === "stats") return stats;
       throw new Error("In der Demo nicht möglich: hier ist nichts mit Instagram verbunden.");
     },

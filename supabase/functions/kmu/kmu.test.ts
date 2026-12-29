@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import { MAX_WEEKS, nextWeek, openSlots, pickPhoto, pickTopic, planRange, planWeek, zurichDay, zurichToUtc, zurichWeekday, type MediaChoice } from "./slots.ts";
 import { compose, swissClean, userText, costUsd } from "./ai.ts";
 import { authUrl, connect, newState, STATE_RE } from "./instagram.ts";
@@ -334,4 +334,28 @@ Deno.test("Supabase usage: green, yellow from 70 %, red from 85 %, worst one cou
   const y = meters({ db_bytes: 360 * mb, storage_bytes: 100 * mb, users: 1 });
   assertEquals([y.level, y.meters[0].level, y.meters[0].pct], ["gelb", "gelb", 72]);
   assertEquals(meters({ db_bytes: 1, storage_bytes: 900 * mb, users: 1 }).level, "rot");
+});
+
+// ---------- «Anlass ankündigen» (CluPdraft) ----------
+import { eventText, eventTimes, readEvent } from "./events.ts";
+Deno.test("event: announcement 7 days before at post time, story the day before", () => {
+  const e = readEvent({ title: "Jahreskonzert", date: "2027-03-20", time: "20:00", place: "Turnhalle", media_id: "m1" });
+  const t = eventTimes(e, { postTime: "18:00", storyTime: "12:00", now: new Date("2027-01-10T10:00:00Z") });
+  assertEquals(t.announce.toISOString(), "2027-03-13T17:00:00.000Z");   // 18:00 in Zurich (winter)
+  assertEquals(t.story?.toISOString(), "2027-03-19T11:00:00.000Z");
+  assert(eventText(e).includes("Samstag, 20. März 2027"));
+});
+Deno.test("event: short notice moves the announcement up and drops a past story", () => {
+  const e = readEvent({ title: "Grümpi", date: "2027-06-05", media_id: "m1" });
+  const t = eventTimes(e, { postTime: "18:00", storyTime: "12:00", now: new Date("2027-06-04T13:00:00Z") });
+  assertEquals(t.announce.toISOString(), "2027-06-04T16:00:00.000Z");   // today 18:00 summer time
+  assertEquals(t.story, null);
+  assert(eventText(e).includes("Zeit: nicht angegeben"));
+});
+Deno.test("event: past events and missing fields are refused", () => {
+  assertThrows(() => readEvent({ date: "2027-01-01", media_id: "m" }));
+  assertThrows(() => readEvent({ title: "x", date: "1.1.27", media_id: "m" }));
+  assertThrows(() => readEvent({ title: "x", date: "2027-01-01", time: "8 Uhr", media_id: "m" }));
+  const e = readEvent({ title: "x", date: "2027-01-01", media_id: "m" });
+  assertThrows(() => eventTimes(e, { postTime: "18:00", storyTime: "12:00", now: new Date("2027-01-02T10:00:00Z") }));
 });

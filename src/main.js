@@ -349,6 +349,29 @@ function planButtons() {
       <button class="link" data-action="generate">Lücken in den nächsten 7 Tagen füllen</button></p>`;
 }
 
+// «Anlass ankündigen» (CluPdraft): the AI writes the announcement 7 days before and a story the day before
+function eventCard() {
+  if (S.open.event !== "open") return `<button class="wide" data-action="toggle" data-panel="open" data-id="event">${ICON.plus} Anlass ankündigen</button>`;
+  const f = S.eventForm ?? {};
+  const imgs = S.media.filter((m) => m.kind === "image" && m.status === "ready");
+  const today = toLocalInput(new Date().toISOString()).slice(0, 10);
+  return `<section class="card">
+    <h2>Anlass ankündigen</h2>
+    <p class="hint">Die KI schreibt die Ankündigung (7 Tage vorher) und eine Story (am Vortag). Beides kommt hier als Vorschlag. Es geht nichts raus, bevor du freigibst.</p>
+    <form data-form="event">
+      <label>Was findet statt?<input name="title" maxlength="120" required value="${esc(f.title ?? "")}" placeholder="z. B. Jahreskonzert"></label>
+      <div class="row2"><label>Datum<input type="date" name="date" min="${today}" required value="${esc(f.date ?? "")}"></label>
+        <label>Zeit <span class="opt">(freiwillig)</span><input type="time" name="time" value="${esc(f.time ?? "")}"></label></div>
+      <label>Ort <span class="opt">(freiwillig)</span><input name="place" maxlength="160" value="${esc(f.place ?? "")}" placeholder="z. B. Turnhalle Dorf"></label>
+      <label>Was sollten die Leute wissen? <span class="opt">(freiwillig)</span><textarea name="details" rows="4" maxlength="800" placeholder="Programm, Eintritt, Anmeldung, Festwirtschaft …">${esc(f.details ?? "")}</textarea></label>
+      <p class="label">Foto für die Ankündigung</p>
+      ${imgs.length ? `<div class="pick">${imgs.slice(0, 24).map((m) => `<button type="button" class="thumb ${S.eventPick === m.id ? "on" : ""}" data-action="event-pick" data-m="${m.id}" aria-pressed="${S.eventPick === m.id}">${still(m, "", "")}</button>`).join("")}</div>`
+        : `<p class="err">Noch keine Fotos da. Zuerst unter <a href="#medien">Medien</a> ein paar hochladen.</p>`}
+      <div class="actions"><button class="primary" ${imgs.length ? "" : "disabled"}>Ankündigung schreiben lassen</button>
+        <button type="button" class="quiet" data-action="toggle" data-panel="open" data-id="event">Abbrechen</button></div>
+    </form></section>`;
+}
+
 function weekView() {
   const upcoming = S.posts.filter((p) => ["proposed", "approved", "publishing", "failed"].includes(p.status));
   const done = S.posts.filter((p) => p.status === "published").sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")).slice(0, 6);
@@ -357,6 +380,7 @@ function weekView() {
   const shown = S.filter === "offen" ? upcoming.filter((p) => p.status === "proposed") : upcoming;
   return `${setupCard()}
     ${weekHero(toCheck)}
+    ${S.media.length ? eventCard() : ""}
     ${ready ? planButtons() : ""}
     ${upcoming.length ? `<div class="seg" role="tablist">
       <button class="${S.filter === "alle" ? "on" : ""}" data-action="filter" data-f="alle">Alle</button>
@@ -585,6 +609,7 @@ app.addEventListener("click", async (e) => {
       }
       await savePick(post, [m]); break;
     }
+    case "event-pick": S.eventForm = Object.fromEntries(new FormData(el.closest("form"))); S.eventPick = el.dataset.m; render(); break;
     case "pick-save": await savePick(post, S.pick[id] ?? post.media_ids); break;
     case "story-other": await guarded("Anderes Bild …", async () => {
       await A.call("rewrite", { post_id: id, feedback: "", new_media: true });
@@ -722,6 +747,16 @@ app.addEventListener("submit", async (e) => {
       S.start = null;
       location.hash = "woche";
       flash("Danke! Als Nächstes: unter «Medien» Fotos und Videos hochladen, dann im Profil Instagram verbinden.");
+    });
+  }
+  if (kind === "event") {
+    S.eventForm = v;
+    if (!S.eventPick) { flash("Bitte noch ein Foto für die Ankündigung antippen.", "error"); return; }
+    return guarded("Die KI schreibt die Ankündigung (etwa 20 Sekunden) …", async () => {
+      const r = await serial(() => A.call("event", { tenant_id: tid(), event: { ...v, media_id: S.eventPick } }));
+      S.open.event = ""; S.eventForm = null; S.eventPick = null;
+      await loadTenant();
+      flash(`Geplant: Ankündigung ${when(r.announce_at)}${r.story_at ? `, Story ${when(r.story_at)}` : ""}. Bitte unten prüfen und freigeben.`);
     });
   }
   if (kind === "rewrite") return guarded("Die KI schreibt neu (etwa 20 Sekunden) …", async () => {

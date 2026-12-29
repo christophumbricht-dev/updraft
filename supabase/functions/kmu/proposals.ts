@@ -12,6 +12,8 @@ import type { FetchFn } from "./graph.ts";
 export type Deps = { db: Db; ai: Anthropic; r2: R2; fetch: FetchFn; now: () => Date; allPerDay?: number; write?: typeof writeCaption; stills?: typeof stills };
 
 export class UserError extends Error {}
+// posts that announce a club event keep the event in «topic», so «Neu schreiben» still knows it
+export const EVENT = "Anlass: ";
 
 const OPEN = ["proposed", "approved", "publishing", "failed"];
 
@@ -25,7 +27,7 @@ const must = (r: { data: any; error: { message: string; code?: string } | null }
 // per 24 hours (kmu_tenants.ai_per_day, default 20), for all customers together KMU_AI_PER_DAY (default 200).
 // Returns how many texts this customer may still have written now.
 export const ALL_PER_DAY = 200;
-async function checkBudget(deps: Deps, tenant: { id: string; monthly_budget_usd: number; ai_per_day?: number }) {
+export async function checkBudget(deps: Deps, tenant: { id: string; monthly_budget_usd: number; ai_per_day?: number }) {
   const now = deps.now();
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
   const day = new Date(now.getTime() - 86400_000).toISOString();
@@ -46,7 +48,7 @@ async function checkBudget(deps: Deps, tenant: { id: string; monthly_budget_usd:
   return left;
 }
 
-async function load(deps: Deps, tenantId: string) {
+export async function load(deps: Deps, tenantId: string) {
   const [tenant, media, recent] = await Promise.all([
     deps.db.from("kmu_tenants").select("*").eq("id", tenantId).single().then(must),
     deps.db.from("kmu_media").select("id, tenant_id, kind, status, ext, duration_s, note, used_count, last_used_at, created_at")
@@ -65,13 +67,14 @@ async function markUsed(deps: Deps, media: MediaRow[]) {
   }));
 }
 
-async function caption(deps: Deps, o: { tenant: Db; format: Format; media: MediaRow[]; topic: string; recent: string[]; previous?: string; feedback?: string }) {
+export async function caption(deps: Deps, o: { tenant: Db; format: Format; media: MediaRow[]; topic: string; recent: string[]; previous?: string; feedback?: string }) {
   if (o.format === "story") return null;
   const pics = (await Promise.all(o.media.slice(0, 4).map((m) => (deps.stills ?? stills)(deps.r2, deps.fetch, m)))).flat();
   try {
     return await (deps.write ?? writeCaption)(deps.ai, {
       firm: o.tenant.name, profile: o.tenant.profile ?? {}, topic: o.topic, format: o.format, count: o.media.length,
       photoNote: o.media.map((m) => m.note).filter((n) => n.trim()).join("\n"), recent: o.recent,
+      event: o.topic.startsWith(EVENT) ? o.topic.slice(EVENT.length) : undefined,
       previous: o.previous, feedback: o.feedback, images: pics,
     });
   } catch (err) {
@@ -84,10 +87,10 @@ async function caption(deps: Deps, o: { tenant: Db; format: Format; media: Media
 }
 
 // the post row; AI cost is recorded even if another run took the time meanwhile (the call was made)
-async function insert(deps: Deps, row: Record<string, unknown>, w: Written | null, tenantId: string, kind: string) {
+export async function insert(deps: Deps, row: Record<string, unknown>, w: Written | null, tenantId: string, kind: string) {
   if (w) must(await deps.db.from("kmu_usage").insert({ tenant_id: tenantId, kind, model: w.model, tokens_in: w.tokensIn, tokens_out: w.tokensOut, cost_usd: w.costUsd }));
   const r = await deps.db.from("kmu_posts").insert({
-    ...row, caption: w?.caption ?? "", alt_text: w?.alt_text ?? "", topic: w?.topic ?? row.topic ?? "", model: w?.model ?? null, cost_usd: w?.costUsd ?? 0,
+    ...row, caption: w?.caption ?? "", alt_text: w?.alt_text ?? "", topic: String(row.topic ?? "").startsWith(EVENT) ? row.topic : w?.topic ?? row.topic ?? "", model: w?.model ?? null, cost_usd: w?.costUsd ?? 0,
   }).select("id").single();
   if (r.error?.code === "23505") return null;   // kmu_posts_slot: this time is taken
   return must(r) as { id: string };
