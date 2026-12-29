@@ -299,7 +299,7 @@ async function workerDone(body: Record<string, unknown>) {
 
 const SIGNUPS_PER_DAY = 20, CLUBS_PER_DAY = 10;
 const CRON_OPS = new Set(["publish", "refresh-tokens", "weekly"]);
-const ADMIN_OPS = new Set(["set-active", "invite", "add-member", "publish-now", "worker-next", "worker-done", "supabase-usage"]);
+const ADMIN_OPS = new Set(["clubs", "set-active", "invite", "add-member", "publish-now", "worker-next", "worker-done", "supabase-usage"]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -457,6 +457,17 @@ Deno.serve(async (req) => {
         const tid = op === "invite" ? must(await s.from("kmu_tenants").insert({ name }).select("id").single()).id : tenantId;
         must(await s.from("kmu_members").upsert({ tenant_id: tid, user_id: uid, role: op === "invite" ? "owner" : "member" }));
         return json({ tenant_id: tid });
+      }
+      case "clubs": {
+        // QNH: who owns which club (the e-mail lives in Auth, the app cannot read it)
+        const s = db();
+        const members: { tenant_id: string; user_id: string; role: string }[] = must(await s.from("kmu_members").select("tenant_id, user_id, role"));
+        const ids = [...new Set(members.map((m) => m.user_id))];
+        const mail = new Map<string, string>();
+        await Promise.all(ids.map(async (id) => { const { data } = await s.auth.admin.getUserById(id); if (data?.user?.email) mail.set(id, data.user.email); }));
+        const out: Record<string, string[]> = {};
+        for (const m of members) (out[m.tenant_id] ??= []).push(mail.get(m.user_id) ?? "?");
+        return json({ emails: out });
       }
       case "set-active": {
         if (!UUID.test(tenantId)) throw new UserError("Unbekannter Verein.");

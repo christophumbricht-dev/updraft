@@ -520,13 +520,29 @@ async function loadStats() {
   render();
 }
 
+// self-made clubs wait here until Christoph approves them (29.12.2026)
+function pendingCard(d) {
+  const wait = d.list.filter(({ t }) => t.active === false);
+  if (!wait.length) return `<section class="card"><h2>Neue Vereine</h2><p class="hint">Niemand wartet auf eine Freischaltung.</p></section>`;
+  return `<section class="card"><h2>Warten auf Freischaltung · ${wait.length}</h2>
+    ${wait.map(({ t }) => `<div class="pending">
+      <b>${esc(t.name)}</b>
+      <span class="hint">${esc((d.emails[t.id] ?? []).join(", ") || "keine Person")} · angemeldet ${esc(when(t.created_at))}</span>
+      ${t.profile?.angebot ? `<p>${esc(String(t.profile.angebot).slice(0, 300))}</p>` : `<p class="hint">Hat den Verein noch nicht beschrieben.</p>`}
+      ${t.profile?.ort ? `<span class="hint">Ort: ${esc(t.profile.ort)}</span>` : ""}
+      <div class="actions"><button class="primary" data-action="set-active" data-id="${t.id}" data-on="1">Freischalten</button>
+        <button class="quiet" data-action="open-tenant" data-id="${t.id}">Ansehen</button></div></div>`).join("")}
+    <p class="hint">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App.</p></section>`;
+}
+
 function adminView() {
   const d = S.adminData;
   if (d?.error) return failedCard("QNH", d.error, "reload-admin");
   if (!d?.list) { if (!d) setTimeout(loadAdmin, 0); return `<section class="card"><h1>QNH</h1><p>Wird geladen …</p></section>`; }
   return `<section class="head-row"><h1>QNH: Pilot</h1><p class="lead">Nur für dich sichtbar. Kennzahlen seit Start jeder Firma.</p><p class="hint">Angemeldet als ${esc(S.session.user.email)}. <button class="quiet" data-action="logout">Abmelden</button></p></section>
+    ${pendingCard(d)}
     ${usageCard(d.usage)}
-    ${d.list.map(({ t, k, waiting }) => `<section class="card">
+    ${d.list.filter(({ t }) => t.active !== false).map(({ t, k, waiting }) => `<section class="card">
       <h2>${esc(t.name)} ${t.ig_user_id ? `<small>@${esc(t.ig_username ?? "")}</small>` : `<small class="err">Instagram fehlt</small>`}</h2>
       <div class="tiles small">
         <div class="tile"><span class="label">Freigabequote</span><b>${k.approvalRate ?? "–"} %</b><span class="delta">Ziel 70 %</span></div>
@@ -537,7 +553,9 @@ function adminView() {
         <div class="tile"><span class="label">KI-Kosten</span><b>${k.costUsd.toFixed(2)} $</b><span class="delta">${k.proposals} Vorschläge</span></div>
       </div>
       ${waiting ? `<p class="hint">${waiting} ${waiting === 1 ? "Video wartet" : "Videos warten"} auf den Gaming-PC.</p>` : ""}
-      <div class="actions"><button data-action="open-tenant" data-id="${t.id}">Öffnen</button></div>
+      <p class="hint">${esc((d.emails[t.id] ?? []).join(", "))}</p>
+      <div class="actions"><button data-action="open-tenant" data-id="${t.id}">Öffnen</button>
+        <button class="quiet" data-action="set-active" data-id="${t.id}" data-on="0">Sperren</button></div>
       <form class="panel" data-form="add-member" data-id="${t.id}"><label>Weitere Person (E-Mail)<input name="email" type="email" required data-k="am-${t.id}"></label><button>Hinzufügen</button></form>
     </section>`).join("")}
     <form class="card" data-form="invite">
@@ -564,8 +582,8 @@ async function loadAdmin() {
   S.adminData = { loading: true };
   render();
   try {
-    const [list, usage] = await Promise.all([A.tenants(), A.call("supabase-usage").catch((err) => ({ error: err.message }))]);
-    S.adminData = { usage, list: await Promise.all(list.map(async (t) => {
+    const [list, usage, clubs] = await Promise.all([A.tenants(), A.call("supabase-usage").catch((err) => ({ error: err.message })), A.call("clubs").catch(() => ({ emails: {} }))]);
+    S.adminData = { usage, emails: clubs.emails ?? {}, list: await Promise.all(list.map(async (t) => {
       const [posts, activity, usage, media] = await Promise.all([A.allPosts(t.id), A.activity(t.id), A.usage(t.id), A.media(t.id)]);
       return {
         t, waiting: media.filter((m) => ["uploaded", "processing"].includes(m.status)).length,
@@ -668,6 +686,16 @@ app.addEventListener("click", async (e) => {
     }
     case "start-skip": S.startSkipped = true; location.hash = "woche"; render(); break;
     case "reload-stats": S.stats = null; render(); break;
+    case "set-active": {
+      const on = el.dataset.on === "1", t = S.adminData?.list?.find((x) => x.t.id === id)?.t;
+      if (!on && !ask(`${t?.name ?? "Diesen Verein"} sperren? Dann schreibt die KI nichts mehr und es wird nichts mehr gepostet.`)) break;
+      await guarded(on ? "Freischalten …" : "Sperren …", async () => {
+        await A.call("set-active", { tenant_id: id, active: on });
+        S.adminData = null; await loadAdmin();
+        flash(on ? `${t?.name ?? "Verein"} ist freigeschaltet. Gib der Person Bescheid.` : `${t?.name ?? "Verein"} ist gesperrt.`);
+      });
+      break;
+    }
     case "reload-admin": S.adminData = null; render(); break;
     case "open-tenant": await guarded("Laden …", async () => {
       S.tenant = S.tenants.find((t) => t.id === id) ?? (await A.tenants()).find((t) => t.id === id); S.stats = null;

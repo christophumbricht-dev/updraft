@@ -143,6 +143,7 @@ label.day input { width: auto; margin: 0; }
 .panel { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .5rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .7rem; }
 .chip-btn { min-height: 36px; padding: .3rem .8rem; font-weight: 400; border-color: var(--line); color: var(--ink); }
+.pending { border-top: 1px solid var(--line, #ddd); padding: .8rem 0; display: grid; gap: .25rem; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 p.label { margin: .8rem 0 .3rem; font-weight: 600; }
 .pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
