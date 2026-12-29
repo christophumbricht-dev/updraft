@@ -15,7 +15,7 @@ export function answersFrom(t) {
   const themen = lines(p.themen);
   const ziele = lines(p.ziel);
   return {
-    name: t.name ?? "", branche: p.branche ?? "", ort: p.ort ?? "", angebot: p.angebot ?? "", besonders: p.besonders ?? "",
+    name: t.name ?? "", instagram: p.instagram ?? "", branche: p.branche ?? "", ort: p.ort ?? "", angebot: p.angebot ?? "", besonders: p.besonders ?? "",
     ziel: ziele.filter((z) => ZIELE.includes(z)), ziel_eigen: ziele.filter((z) => !ZIELE.includes(z)).join("\n"), zielgruppe: p.zielgruppe ?? "",
     themen: themen.filter((x) => THEMEN.includes(x)), themen_eigen: themen.filter((x) => !THEMEN.includes(x)).join("\n"), regelmaessig: p.regelmaessig ?? "",
     anrede: p.anrede ?? "du", ton: p.ton ?? "herzlich", emojis: p.emojis ?? "wenige", beispiel: p.beispiel ?? "",
@@ -48,7 +48,7 @@ export function tenantPatch(t, a) {
     name: a.name || t.name,
     profile: {
       ...(t.profile ?? {}),
-      branche: a.branche, ort: a.ort, angebot: a.angebot, besonders: a.besonders,
+      instagram: a.instagram, branche: a.branche, ort: a.ort, angebot: a.angebot, besonders: a.besonders,
       ziel: [...list(a.ziel), ...lines(a.ziel_eigen)].join("\n"), zielgruppe: a.zielgruppe,
       themen: [...list(a.themen), ...lines(a.themen_eigen)].join("\n"), regelmaessig: a.regelmaessig,
       anrede: a.anrede, ton: a.ton, emojis: a.emojis, beispiel: a.beispiel,
@@ -76,10 +76,11 @@ const checks = (name, options, a) => `<div class="choice">${options.map((o) => `
 const radios = (name, options, a) => `<div class="choice cards">${options.map(([v, title, text]) => `<label class="opt"><input type="radio" name="${name}" value="${v}" ${String(a[name]) === v ? "checked" : ""}><b>${title}</b>${text ? `<span>${text}</span>` : ""}</label>`).join("")}</div>`;
 
 export const STEPS = [
-  ["Dein Verein", (a) => `<p class="lead">Ein paar Fragen, etwa 5 Minuten. Daraus schreibt die KI deine Beiträge. Sie erfindet nichts dazu.</p>
+  ["Dein Verein", (a) => `<p class="lead">7 kurze Fragen, etwa 5 Minuten. Daraus schreibt die KI eure Beiträge. Sie erfindet nichts dazu. Du kannst alles später im Profil ändern.</p>
     ${input("name", "Name des Vereins", a, { max: 120 })}
     ${input("branche", "Art des Vereins", a, { ph: "z. B. Turnverein, Musikgesellschaft, Fussballclub" })}
-    ${input("ort", "Ort", a, { ph: "z. B. Thun" })}`],
+    ${input("ort", "Ort", a, { ph: "z. B. Thun" })}
+    ${input("instagram", "Instagram-Konto des Vereins", a, { hint: "falls es schon eines gibt. QNH braucht den Namen, um euch für den Pilot freizuschalten.", ph: "z. B. @tv-beispiel" })}`],
   ["Was ihr macht", (a) => `${area("angebot", "Was macht euer Verein?", a, { rows: 4, hint: "so, wie du es einem neuen Mitglied erzählen würdest", ph: "z. B. Turnen für alle ab 5 Jahren, Riegen für Kinder, Aktive und Senioren" })}
     ${area("besonders", "Was ist bei euch besonders?", a, { hint: "optional", ph: "z. B. gegründet 1898, eigener Turnplatz, Turnfest jedes Jahr" })}`],
   ["Was soll Instagram bringen?", (a) => `<p class="hint">Mehrere möglich.</p>${checks("ziel", ZIELE, a)}
@@ -109,13 +110,13 @@ export const STEPS = [
 export function startView(a, step, { skip = true } = {}) {
   const [title, body] = STEPS[step];
   const last = step === STEPS.length - 1;
-  return `<section class="head-row"><p class="steps">Frage ${step + 1} von ${STEPS.length}</p><div class="bar"><span style="width:${Math.round(((step + 1) / STEPS.length) * 100)}%"></span></div>
+  return `<section class="head-row"><p class="steps">Schritt 3 von 7, Verein beschreiben · Frage ${step + 1} von ${STEPS.length}</p><div class="bar"><span style="width:${Math.round(((step + 1) / STEPS.length) * 100)}%"></span></div>
       <h1>${title}</h1></section>
     <form class="card start" data-form="start">${body(a)}
       <div class="actions">
         ${step ? `<button type="button" data-action="start-back">Zurück</button>` : ""}
         <button class="primary">${last ? "Fertig" : "Weiter"}</button>
-        ${skip ? `<button type="button" class="link" data-action="start-skip">Später</button>` : ""}
+        ${skip ? `<button type="button" class="link" data-action="start-skip">Später weitermachen</button>` : ""}
       </div>
     </form>`;
 }

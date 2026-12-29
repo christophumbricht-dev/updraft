@@ -83,10 +83,33 @@ export const STATUS = {
 export function setupSteps({ tenant, media }) {
   const p = tenant?.profile ?? {};
   return [
-    { key: "profil", label: "Profil ausfüllen (was du anbietest, Themen)", done: Boolean(String(p.angebot ?? "").trim() && String(p.themen ?? "").trim()) },
+    { key: "profil", label: "Verein beschreiben (was ihr macht, Themen)", done: Boolean(String(p.angebot ?? "").trim() && String(p.themen ?? "").trim()) },
     { key: "medien", label: "Mindestens 5 eigene Fotos oder Videos hochladen", done: (media ?? []).filter((m) => m.status === "ready").length >= 5 },
     { key: "instagram", label: "Instagram verbinden", done: Boolean(tenant?.ig_user_id) },
   ];
+}
+
+// The whole way for a new club, one step after the other (Christoph 29.12.2026: «es muss absolut glasklar sein»).
+// state: done, now (the one next step), wait (QNH has to act), later (comes after an earlier step)
+export function journey({ tenant, media, posts }) {
+  const [desc, pics, ig] = setupSteps({ tenant, media });
+  const ready = (media ?? []).filter((m) => m.status === "ready").length;
+  const active = tenant?.active !== false;
+  const steps = [
+    { key: "konto", title: "Konto erstellt", done: true },
+    { key: "verein", title: "Verein angelegt", done: Boolean(tenant) },
+    { key: "start", title: "Verein beschreiben", text: "7 kurze Fragen, etwa 5 Minuten. Daraus schreibt die KI.", done: desc.done, go: "#start", button: "Fragen beantworten" },
+    { key: "medien", title: "Fotos hochladen", text: pics.done ? "" : `Mindestens 5 eigene Fotos oder Videos. ${ready ? `Noch ${5 - ready}.` : "Am besten von Anlässen, Training, Proben."}`, done: pics.done, go: "#medien", button: "Fotos hochladen" },
+    { key: "frei", title: "Freischaltung durch QNH", text: "Machst nicht du. QNH schaut euren Verein an und schaltet ihn in den nächsten Tagen frei. Du siehst es hier.", done: active, wait: !active },
+    { key: "instagram", title: "Instagram verbinden", text: "Etwa 3 Minuten. Die Anleitung steht beim Knopf.", done: ig.done, go: "#profil", button: "Zu Instagram verbinden", needs: ["frei"] },
+    { key: "plan", title: "Erste Vorschläge holen", text: "Die KI plant eine Woche. Du liest jeden Vorschlag und gibst frei. Erst dann wird gepostet.", done: (posts ?? []).length > 0, action: "generate", button: "Vorschläge holen", needs: ["start", "medien", "frei"] },
+  ];
+  const byKey = Object.fromEntries(steps.map((s) => [s.key, s]));
+  let next = null;
+  for (const s of steps) {
+    s.state = s.done ? "done" : s.wait ? "wait" : (s.needs ?? []).some((k) => !byKey[k].done) || next ? "later" : (next = s, "now");
+  }
+  return { steps, next, done: steps.every((s) => s.done) };
 }
 
 // Pilot KPIs from the posts and the activity log of one customer.

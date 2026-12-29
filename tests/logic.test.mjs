@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { change, cropFor, duration, esc, fitFor, fromLocalInput, kpis, mediaProblem, setupSteps, toLocalInput, when } from "../src/logic.js";
+import { change, cropFor, duration, esc, fitFor, fromLocalInput, journey, kpis, mediaProblem, setupSteps, toLocalInput, when } from "../src/logic.js";
 
 test("Swiss date text and the datetime field", () => {
   assert.equal(when("2026-12-08T17:00:00Z"), "Di 8.12., 18:00");
@@ -76,4 +76,18 @@ test("Startfragen: answers become the profile and the rhythm", async () => {
   assert.deepEqual(p.post_days, [2, 6]);
   assert.equal(p.stories_per_week, 0);
   assert.equal(p.ai_label, true);
+});
+
+test("the way for a new club: one next step, QNH approval blocks Instagram and proposals", () => {
+  const five = Array.from({ length: 5 }, () => ({ status: "ready" }));
+  let j = journey({ tenant: { active: false, profile: {} }, media: [], posts: [] });
+  assert.equal(j.next.key, "start");
+  assert.deepEqual(j.steps.map((s) => s.state), ["done", "done", "now", "later", "wait", "later", "later"]);
+  j = journey({ tenant: { active: false, profile: { angebot: "Musik", themen: "Proben" } }, media: five, posts: [] });
+  assert.equal(j.next, null);   // only QNH can go on
+  assert.equal(j.steps.find((s) => s.key === "frei").state, "wait");
+  j = journey({ tenant: { active: true, profile: { angebot: "Musik", themen: "Proben" } }, media: five, posts: [] });
+  assert.equal(j.next.key, "instagram");
+  j = journey({ tenant: { active: true, ig_user_id: "1", profile: { angebot: "Musik", themen: "Proben" } }, media: five, posts: [{}] });
+  assert.equal(j.done, true);
 });

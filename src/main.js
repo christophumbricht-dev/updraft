@@ -3,7 +3,7 @@ import "./style.css";
 import * as realApi from "./api.js";
 import { demoApi, demoState } from "./demo.js";
 import { answersFrom, collect, startView, stepProblem, STEPS, tenantPatch } from "./start.js";
-import { FORMAT, IG_TYPE, STATUS, change, day, duration, esc, fromLocalInput, kpis, mediaProblem, setupSteps, toLocalInput, when } from "./logic.js";
+import { FORMAT, IG_TYPE, STATUS, change, day, duration, esc, fromLocalInput, kpis, journey, mediaProblem, setupSteps, toLocalInput, when } from "./logic.js";
 
 const app = document.getElementById("app");
 const S = {
@@ -55,7 +55,7 @@ const ACCEPT = "image/*,video/mp4,video/quicktime,video/*";
 
 // ---------- loading ----------
 async function boot() {
-  if (DEMO) { Object.assign(S, demoState()); A = demoApi(S); render(); return; }
+  if (DEMO) { Object.assign(S, demoState(new URLSearchParams(location.search).get("demo") === "neu")); A = demoApi(S); render(); return; }
   if (!A.configured) { app.innerHTML = `<main class="wrap"><h1>CluPdraft</h1><p>Die App ist noch nicht eingerichtet (VITE_SUPABASE_URL fehlt).</p></main>`; return; }
   S.session = await A.session().catch(() => null);
   const h = new URLSearchParams(location.hash.slice(1));   // an old or used sign-in link comes back with #error=…
@@ -147,11 +147,19 @@ function page() {
   const r = route();
   const view = r === "qnh" && S.admin ? adminView()
     : !S.tenant ? `<section class="card">
+        <p class="steps">Schritt 2 von 7</p><div class="bar"><span style="width:14%"></span></div>
         <h1>Willkommen bei CluPdraft</h1>
-        <p class="lead">Leg deinen Verein an. Danach beschreibst du ihn kurz, lädst Fotos hoch und verbindest Instagram.</p>
+        <p class="lead">Du bist angemeldet. Jetzt legst du deinen Verein an.</p>
+        <ol class="way"><li class="done"><span class="dot">✓</span><span><b>Konto erstellt</b></span></li>
+          <li class="now"><span class="dot">2</span><span><b>Verein anlegen</b></span></li>
+          <li class="later"><span class="dot">3</span><span><b>Verein beschreiben</b><small>7 kurze Fragen</small></span></li>
+          <li class="later"><span class="dot">4</span><span><b>Fotos hochladen</b></span></li>
+          <li class="later"><span class="dot">5</span><span><b>Freischaltung durch QNH</b></span></li>
+          <li class="later"><span class="dot">6</span><span><b>Instagram verbinden</b></span></li>
+          <li class="later"><span class="dot">7</span><span><b>Erste Vorschläge holen</b></span></li></ol>
         <form data-form="create-club"><label>Name des Vereins<input name="name" maxlength="120" required placeholder="z. B. Musikgesellschaft Beispiel"></label>
-          <div class="actions"><button class="primary">Verein anlegen</button></div></form>
-        <p class="hint">Gehörst du zu einem Verein, der schon dabei ist? Dann soll dich jemand von dort einladen lassen (bei QNH melden).</p>
+          <div class="actions"><button class="primary">Verein anlegen und weiter</button></div></form>
+        <p class="hint">Ist dein Verein schon bei CluPdraft? Dann leg ihn nicht nochmals an. Schreib an hello@setqnh.ch, QNH fügt dich dort hinzu.</p>
         <button class="quiet" data-action="logout">Abmelden</button></section>`
     : r === "start" || needStart() ? startScreen()
     : r === "medien" || r === "fotos" ? mediaView() : r === "profil" ? profileView() : r === "zahlen" ? statsView() : weekView();
@@ -165,10 +173,10 @@ function page() {
     ${S.msg ? `<div class="msg ${S.msg.kind}" role="status">${esc(S.msg.text)} <button class="link" data-action="dismiss">OK</button></div>` : ""}
     ${S.busy ? `<div class="busy" role="status"><span class="spin"></span>${esc(S.busy)}</div>` : ""}
     <main class="wrap ${S.busy ? "locked" : ""}">${view}</main>
-    <nav class="tabs">
+    ${!S.tenant && !S.admin ? "" : `<nav class="tabs">
       ${[["woche", "Woche"], ["medien", "Medien"], ["profil", "Profil"], ["zahlen", "Zahlen"], ...(S.admin ? [["qnh", "QNH"]] : [])]
         .map(([k, l]) => `<a href="#${k}" class="${route() === k || (k === "medien" && route() === "fotos") ? "on" : ""}">${ICON[k]}<span>${l}</span></a>`).join("")}
-    </nav>`;
+    </nav>`}`;
 }
 
 function loginView() {
@@ -177,14 +185,17 @@ function loginView() {
     <img src="./icon.svg" alt="" width="56" height="56">
     <h1>CluPdraft</h1>
     <p class="lead">Social Media für deinen Verein: Vorschläge prüfen, freigeben, fertig.</p>
+    ${!sent ? `<ol class="intro"><li>E-Mail eingeben. Neu hier? Das Konto entsteht dabei von selbst, ohne Passwort.</li>
+      <li>In der Mail auf den Link tippen.</li><li>Verein anlegen, kurz beschreiben, Fotos hochladen. Die App führt dich Schritt für Schritt.</li></ol>` : ""}
     <p class="hint"><a href="?demo">Demo ansehen</a>, ohne Anmeldung.</p>
     ${S.msg ? `<div class="msg ${S.msg.kind}">${esc(S.msg.text)}</div>` : ""}
     ${!sent ? `<form data-form="login" class="card">
-        <label>E-Mail<input name="email" type="email" autocomplete="email" required data-k="login-email"></label>
+        <label>Deine E-Mail<input name="email" type="email" autocomplete="email" required data-k="login-email" placeholder="name@beispiel.ch"></label>
         <button class="primary" ${S.busy ? "disabled" : ""}>Anmelde-Link senden</button>
       </form>`
       : `<form data-form="code" class="card">
-        <p>Wir haben dir an <b>${esc(sent)}</b> eine E-Mail geschickt. Tippe auf den Link darin. Steht ein Code drin, kannst du ihn auch hier eingeben.</p>
+        <p><b>Schau jetzt in dein Postfach.</b> Wir haben an <b>${esc(sent)}</b> eine E-Mail geschickt. Tippe auf den Link darin, dann bist du angemeldet.</p>
+        <p class="hint">Keine Mail nach 2 Minuten? Im Spam-Ordner nachsehen. Sonst «Andere E-Mail» und nochmals senden. Steht in der Mail ein Code, kannst du ihn auch hier eingeben.</p>
         <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required data-k="login-code"></label>
         <button class="primary" ${S.busy ? "disabled" : ""}>${S.busy ? "Prüfen …" : "Anmelden"}</button>
         <button type="button" class="link" data-action="login-again">Andere E-Mail</button>
@@ -205,12 +216,22 @@ function startScreen() {
 }
 const saveStart = () => store.set(startKey(), JSON.stringify({ step: S.start.step, a: S.start.a }));
 
-function setupCard() {
-  const steps = setupSteps({ tenant: S.tenant, media: S.media });
-  if (steps.every((s) => s.done)) return "";
-  return `<section class="card setup"><h2>So geht es los</h2><ol>${steps.map((s) =>
-    `<li class="${s.done ? "done" : ""}"><a href="#${s.key === "profil" && !S.tenant.profile?.onboarded ? "start" : s.key}">${esc(s.label)}</a>${s.done ? " ✓" : ""}</li>`).join("")}</ol>
-    <p class="hint">Danach erstellt CluPdraft jeden Donnerstag Vorschläge für die nächste Woche: Beiträge, Karussells, Reels und Stories. Du prüfst sie hier und gibst frei.</p></section>`;
+// the way for a new club: every step visible, exactly one «Weiter» button
+function journeyCard() {
+  const j = journey({ tenant: S.tenant, media: S.media, posts: S.posts });
+  if (j.done || S.admin) return "";
+  const n = j.steps.length, at = j.steps.filter((s) => s.done).length;
+  const mark = (s) => (s.state === "done" ? "✓" : s.state === "wait" ? "…" : String(j.steps.indexOf(s) + 1));
+  const btn = (s) => s.action ? `<button class="primary" data-action="${s.action}">${esc(s.button)}</button>` : `<a class="button primary" href="${s.go}">${esc(s.button)}</a>`;
+  const waiting = j.steps.find((s) => s.state === "wait");
+  return `<section class="card journey">
+    <p class="steps">Schritt ${Math.min(at + 1, n)} von ${n}</p><div class="bar"><span style="width:${Math.round((at / n) * 100)}%"></span></div>
+    <h1>${j.next ? `Jetzt: ${esc(j.next.title)}` : waiting ? "Jetzt ist QNH dran" : "Fast fertig"}</h1>
+    ${j.next?.text ? `<p class="lead">${esc(j.next.text)}</p>` : waiting ? `<p class="lead">${esc(waiting.text)}</p>` : ""}
+    ${j.next ? `<div class="actions">${btn(j.next)}</div>` : ""}
+    <ol class="way">${j.steps.map((s) => `<li class="${s.state}"><span class="dot" aria-hidden="true">${mark(s)}</span><span><b>${esc(s.title)}</b>${
+      s.state === "wait" ? `<small>wartet auf QNH</small>` : s.state === "later" && s.needs?.includes("frei") && waiting ? `<small>geht nach der Freischaltung</small>` : s.state === "later" ? `<small>danach</small>` : ""}</span></li>`).join("")}</ol>
+    <p class="hint">Danach schreibt CluPdraft jeden Donnerstag Vorschläge für die nächste Woche. Nichts geht raus, bevor du freigibst.</p></section>`;
 }
 
 // ---------- pictures and videos ----------
@@ -379,18 +400,17 @@ function eventCard() {
 }
 
 function weekView() {
-  if (S.tenant.active === false && !S.admin) return `<section class="card"><h1>Danke, ${esc(S.tenant.name)} ist angemeldet</h1>
-    <p class="lead">QNH schaltet euren Verein in den nächsten Tagen frei. Bis dahin könnt ihr unter <a href="#profil">Profil</a> den Verein beschreiben und unter <a href="#medien">Medien</a> schon Fotos hochladen.</p>
-    <p class="hint">Danach schreibt die KI eure Beiträge und ihr könnt Instagram verbinden.</p></section>`;
+  if (S.tenant.active === false && !S.admin) return journeyCard();
   const upcoming = S.posts.filter((p) => ["proposed", "approved", "publishing", "failed"].includes(p.status));
   const done = S.posts.filter((p) => p.status === "published").sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")).slice(0, 6);
   const toCheck = upcoming.filter((p) => p.status === "proposed").length;
   const ready = setupSteps({ tenant: S.tenant, media: S.media }).slice(0, 2).every((s) => s.done);
   const shown = S.filter === "offen" ? upcoming.filter((p) => p.status === "proposed") : upcoming;
-  return `${setupCard()}
-    ${weekHero(toCheck)}
+  const way = journeyCard();
+  return `${way}
+    ${way && !S.posts.length ? "" : weekHero(toCheck)}
     ${S.media.length ? eventCard() : ""}
-    ${ready ? planButtons() : ""}
+    ${ready && !way ? planButtons() : ""}
     ${upcoming.length ? `<div class="seg" role="tablist">
       <button class="${S.filter === "alle" ? "on" : ""}" data-action="filter" data-f="alle">Alle</button>
       <button class="${S.filter === "offen" ? "on" : ""}" data-action="filter" data-f="offen">Zu prüfen · ${toCheck}</button></div>` : ""}
@@ -406,9 +426,16 @@ function mediaState(m) {
   if (m.status === "failed") return `<span class="err">${esc(m.error ?? "Ging nicht.")}</span>`;
   return `${duration(m.duration_s)}${m.has_audio === false ? ", ohne Ton" : ""} · ${m.used_count ? "eingeplant" : "neu"}`;
 }
+function mediaWay() {
+  const j = journey({ tenant: S.tenant, media: S.media, posts: S.posts }), step = j.steps.find((s) => s.key === "medien");
+  if (j.done || S.admin) return "";
+  if (!step.done) return `<div class="msg ok">Schritt 4 von 7: ${esc(step.text)} Danach geht es unter <a href="#woche">Woche</a> weiter.</div>`;
+  return `<div class="msg ok">Fotos sind genug da. <a href="#woche">Weiter zum nächsten Schritt</a></div>`;
+}
 function mediaView() {
   const photos = S.media.filter((m) => m.kind === "image").length, videos = S.media.length - photos;
-  return `<section class="head-row"><h1>Medien</h1><p class="lead">${photos} Fotos, ${videos} Videos. Gut sind 20 bis 50 Fotos und ein paar kurze Videos: Produkte, Arbeit, Ort, Team.</p></section>
+  return `<section class="head-row"><h1>Medien</h1><p class="lead">${photos} Fotos, ${videos} Videos. Gut sind 20 bis 50 Fotos und ein paar kurze Videos: Anlässe, Training, Proben, Mitglieder, Vereinslokal.</p></section>
+    ${mediaWay()}
     <section class="card">
       <label class="button primary upload">${ICON.plus} Fotos und Videos hinzufügen<input type="file" accept="${ACCEPT}" multiple data-action="upload" hidden></label>
       <p class="hint">Nur, was du verwenden darfst. Personen nur mit ihrem Einverständnis. Fotos schneiden wir für Instagram zu. Videos am besten hochkant, 10 bis 60 Sekunden; aus ihnen werden Reels und Stories.</p>
@@ -427,39 +454,49 @@ const FIELD = (name, label, value, o = {}) => o.area
   : `<label>${label}${o.hint ? `<small>${o.hint}</small>` : ""}<input name="${name}" data-k="pf-${name}" value="${esc(value)}" maxlength="${o.max ?? 200}" ${o.req ? "required" : ""} ${o.type ? `type="${o.type}"` : ""}></label>`;
 const SELECT = (name, label, value, opts) => `<label>${label}<select name="${name}">${opts.map((o) => `<option ${o === value ? "selected" : ""}>${o}</option>`).join("")}</select></label>`;
 
+// connecting Instagram, one step per line (in the pilot the Meta app only lets in invited testers)
+const igSteps = (t) => `<ol class="steps-list">
+  <li><b>Profi-Konto:</b> In Instagram auf euer Profil, oben rechts ☰, «Kontoart und Tools», «Zu professionellem Konto wechseln». Creator oder Business, beides geht. Kostet nichts.</li>
+  <li><b>Tester-Einladung annehmen:</b> Im Pilot lädt QNH euer Konto ${t.profile?.instagram ? `<b>${esc(t.profile.instagram)}</b> ` : ""}als Tester ein. Am Computer instagram.com/accounts/manage_access öffnen, Reiter «Tester-Einladungen», annehmen.${t.profile?.instagram ? "" : ` Trag dafür unten bei «Instagram-Konto» euren Namen ein.`}</li>
+  <li><b>Verbinden:</b> «Instagram verbinden» tippen, bei Meta anmelden (mit Facebook oder Instagram), euer Vereinskonto wählen und alles erlauben. Eine Facebook-Seite braucht ihr nicht. Danach landest du wieder hier.</li></ol>`;
 function profileView() {
   const t = S.tenant, p = t.profile ?? {};
   const q = routeParams();
   const igMsg = q.get("instagram") === "ok" ? `<div class="msg ok">Instagram ist verbunden.${q.get("fehlt") ? ` Nicht erlaubt: ${esc(q.get("fehlt"))}. Ohne Statistik-Recht bleibt «Zahlen» leer.` : ""}</div>`
     : q.get("instagram") === "fehler" ? `<div class="msg error">Instagram: ${esc(q.get("grund") ?? "Verbindung fehlgeschlagen.")}</div>` : "";
   const days = [[1, "Mo"], [2, "Di"], [3, "Mi"], [4, "Do"], [5, "Fr"], [6, "Sa"], [7, "So"]];
-  return `<section class="head-row"><h1>Profil</h1><p class="lead">Daraus schreibt die KI deine Beiträge. Sie erfindet nichts dazu, darum lohnt es sich, hier genau zu sein.</p></section>
+  return `<section class="head-row"><h1>Profil</h1><p class="lead">Daraus schreibt die KI eure Beiträge. Sie erfindet nichts dazu, darum lohnt es sich, hier genau zu sein.</p></section>
+    ${S.tenant.active !== false && !S.tenant.ig_user_id && !S.admin ? `<div class="msg ok">Schritt 6 von 7: Instagram verbinden. Die Anleitung steht gleich hier.</div>` : ""}
     ${igMsg}
     <section class="card">
       <h2>Instagram</h2>
       ${t.ig_user_id
         ? `<p>Verbunden mit <b>@${esc(t.ig_username ?? "")}</b>${t.token_expires_at ? `, gültig bis ${esc(day(t.token_expires_at))}, danach neu verbinden` : ""}.</p>
            <button class="quiet" data-action="ig-disconnect">Verbindung trennen</button>`
-        : `<p>Du brauchst ein Instagram-Profi-Konto (Business oder Creator). Du meldest dich mit Facebook an und wählst dort dein Instagram-Konto. Im Pilot trägt QNH dich zuerst als Tester ein; die Einladung nimmst du in Instagram an (Einstellungen, Website-Berechtigungen, «Tester-Einladungen»).</p>
-           <button class="primary" data-action="ig-connect">Instagram verbinden</button>`}
+        : t.active === false && !S.admin
+          ? `<p>Das geht nach der Freischaltung durch QNH. Schritt 1 kannst du schon jetzt machen.</p>${igSteps(t)}`
+          : `<p class="lead">So verbindest du euer Instagram-Konto, etwa 3 Minuten:</p>${igSteps(t)}
+           <button class="primary" data-action="ig-connect">Instagram verbinden</button>
+           <p class="hint">Klappt es nicht? Schreib an hello@setqnh.ch, mit dem Namen eures Instagram-Kontos.</p>`}
     </section>
     <form class="card" data-form="profile">
       <h2>Dein Verein</h2>
       <p class="hint"><a href="#start">Startfragen nochmals durchgehen</a> (ändert die Angaben hier).</p>
       ${FIELD("name", "Name des Vereins", t.name, { req: true, max: 120 })}
-      ${FIELD("branche", "Branche", p.branche, { hint: "z. B. Bäckerei, Velowerkstatt, Coiffeur" })}
+      ${FIELD("instagram", "Instagram-Konto", p.instagram, { hint: "z. B. @tv-beispiel. QNH braucht den Namen für die Tester-Einladung." })}
+      ${FIELD("branche", "Art des Vereins", p.branche, { hint: "z. B. Turnverein, Musikgesellschaft, Fussballclub" })}
       ${FIELD("ort", "Ort", p.ort)}
-      ${FIELD("angebot", "Was bietest du an?", p.angebot, { area: true, req: true, hint: "Produkte, Leistungen, was man bei dir bekommt" })}
-      ${FIELD("besonders", "Was ist bei dir besonders?", p.besonders, { area: true })}
+      ${FIELD("angebot", "Was macht euer Verein?", p.angebot, { area: true, req: true, hint: "so, wie du es einem neuen Mitglied erzählen würdest" })}
+      ${FIELD("besonders", "Was ist bei euch besonders?", p.besonders, { area: true })}
       ${FIELD("ziel", "Was soll Instagram bringen?", p.ziel, { area: true, rows: 2, hint: "eins pro Zeile, z. B. Neue Mitglieder gewinnen" })}
-      ${FIELD("zielgruppe", "Für wen?", p.zielgruppe, { hint: "z. B. Familien im Quartier, Velopendler" })}
-      ${FIELD("themen", "Themen für Beiträge", p.themen, { area: true, rows: 5, req: true, hint: "eins pro Zeile, z. B. Neues im Sortiment, Blick in die Werkstatt, Tipps" })}
-      ${FIELD("regelmaessig", "Was passiert regelmässig?", p.regelmaessig, { area: true, rows: 2, hint: "z. B. Wochenmarkt am Samstag, Saisonmenü" })}
-      ${FIELD("hashtags", "Deine Hashtags", p.hashtags, { area: true, rows: 2, hint: "z. B. #thun #bäckereithun" })}
+      ${FIELD("zielgruppe", "Für wen?", p.zielgruppe, { hint: "z. B. Familien im Dorf, neue Mitglieder, Sponsoren" })}
+      ${FIELD("themen", "Themen für Beiträge", p.themen, { area: true, rows: 5, req: true, hint: "eins pro Zeile, z. B. Anlässe und Termine, Training und Proben, Blick hinter die Kulissen" })}
+      ${FIELD("regelmaessig", "Was passiert regelmässig?", p.regelmaessig, { area: true, rows: 2, hint: "z. B. Training Dienstag 19:00 in der Turnhalle" })}
+      ${FIELD("hashtags", "Deine Hashtags", p.hashtags, { area: true, rows: 2, hint: "z. B. #thun #turnverein" })}
       ${SELECT("anrede", "Anrede", p.anrede ?? "du", ["du", "Sie"])}
       ${SELECT("ton", "Ton", p.ton ?? "herzlich", ["herzlich", "locker", "sachlich"])}
       ${SELECT("emojis", "Emojis", p.emojis ?? "wenige", ["keine", "wenige", "gerne"])}
-      ${FIELD("hinweis", "Hinweis am Schluss", p.hinweis, { hint: "z. B. Termin unter 033 123 45 67 oder «Link im Profil»" })}
+      ${FIELD("hinweis", "Hinweis am Schluss", p.hinweis, { hint: "z. B. «Neue Mitglieder willkommen, Infos im Link im Profil»" })}
       ${FIELD("website", "Website", p.website)}
       ${FIELD("nogos", "Nie erwähnen", p.nogos, { area: true, rows: 2, hint: "z. B. Preise, Mitbewerber, bestimmte Wörter" })}
       ${FIELD("beispiel", "Ein Beitrag, der dir gefällt (optional)", p.beispiel, { area: true, rows: 3 })}
@@ -530,6 +567,7 @@ function pendingCard(d) {
       <span class="hint">${esc((d.emails[t.id] ?? []).join(", ") || "keine Person")} · angemeldet ${esc(when(t.created_at))}</span>
       ${t.profile?.angebot ? `<p>${esc(String(t.profile.angebot).slice(0, 300))}</p>` : `<p class="hint">Hat den Verein noch nicht beschrieben.</p>`}
       ${t.profile?.ort ? `<span class="hint">Ort: ${esc(t.profile.ort)}</span>` : ""}
+      <span class="hint">Instagram: ${t.profile?.instagram ? esc(t.profile.instagram) : "noch nicht angegeben"}</span>
       <div class="actions"><button class="primary" data-action="set-active" data-id="${t.id}" data-on="1">Freischalten</button>
         <button class="quiet" data-action="open-tenant" data-id="${t.id}">Ansehen</button></div></div>`).join("")}
     <p class="hint">Freigeschaltete Vereine können die KI nutzen und Instagram verbinden. Für Instagram brauchen sie bis zur Meta-Prüfung die Tester-Rolle in der Meta-App.</p></section>`;
@@ -783,7 +821,7 @@ app.addEventListener("submit", async (e) => {
       try { localStorage.removeItem(startKey()); } catch { /* private mode */ }
       S.start = null;
       location.hash = "woche";
-      flash("Danke! Als Nächstes: unter «Medien» Fotos und Videos hochladen, dann im Profil Instagram verbinden.");
+      flash("Danke, der Verein ist beschrieben. Nächster Schritt: Fotos hochladen.");
     });
   }
   if (kind === "create-club") return guarded("Verein anlegen …", async () => {
@@ -816,7 +854,7 @@ app.addEventListener("submit", async (e) => {
   if (kind === "profile") return guarded("Speichern …", async () => {
     const days = new FormData(f).getAll("day").map(Number);
     if (!days.length) throw new Error("Bitte mindestens einen Tag wählen.");
-    const keys = ["branche", "ort", "angebot", "besonders", "ziel", "zielgruppe", "regelmaessig", "themen", "hashtags", "anrede", "ton", "emojis", "hinweis", "website", "nogos", "beispiel"];
+    const keys = ["instagram", "branche", "ort", "angebot", "besonders", "ziel", "zielgruppe", "regelmaessig", "themen", "hashtags", "anrede", "ton", "emojis", "hinweis", "website", "nogos", "beispiel"];
     const profile = { ...(S.tenant.profile ?? {}), ...Object.fromEntries(keys.map((k) => [k, String(v[k] ?? "").trim()])) };
     const clamp = (x, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(Number(x)) && x !== "" ? Number(x) : d));
     S.tenant = await A.updateTenant(tid(), {

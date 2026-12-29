@@ -2,7 +2,7 @@
 const svg = (c, t, w = 400, h = 500) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${c}"/><text x="${w / 2}" y="${h / 2 + 12}" font-size="30" text-anchor="middle" fill="#fff" font-family="sans-serif">${t}</text></svg>`)}`;
 
 // Sample club (all names, dates and places invented): announcement, reminder and review from the club calendar.
-export function demoState() {
+export function demoState(fresh = false) {
   const T = "aaaaaaaa-0000-0000-0000-000000000001";
   const day = (d, h) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 11) + `${String(h - 1).padStart(2, "0")}:00:00.000Z`;
   const date = (d) => new Date(Date.now() + d * 86400000).toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" });
@@ -24,6 +24,11 @@ export function demoState() {
     { id: "p5", format: "carousel", status: "proposed", scheduled_at: day(5, 18), caption: "Danke an alle Helferinnen und Helfer an unserem Neujahrsapéro! 🥂\n\nBild 1 bis 4: so viele bekannte Gesichter. Bild 5: die Festwirtschaft, die nie stillstand.\n\nWer war dabei? Markiert euch in den Kommentaren.\n\n#turnverein #vereinsleben #danke", media_ids: ["ph3", "ph5", "ph1", "ph0", "ph4"], alt_text: "Mitglieder des Turnvereins am Neujahrsapéro" },
     { id: "p4", format: "post", status: "published", scheduled_at: day(-2, 18), published_at: day(-2, 18), permalink: "https://instagram.com", caption: "Die Jugi ist zurück aus den Ferien! Jeden Mittwoch 17:30 in der Turnhalle, schnuppern ist gratis.\n\n#jugi #turnverein", media_ids: ["ph1"], alt_text: "" },
   ];
+  // ?demo=neu: a club that just signed up (waits for QNH, not described, 2 photos, no Instagram), to see the way step by step
+  if (fresh) {
+    const t = { ...tenant, name: "Musikgesellschaft Beispiel", active: false, profile: {}, ig_user_id: null, ig_username: null, token_expires_at: null };
+    return { session: { user: { email: "demo@clupdraft.test" } }, admin: false, tenant: t, tenants: [t], posts: [], media: media.slice(0, 2), urls, stats: { tenant: T, data: { username: "", followers: 0, periods: [], media: [] } } };
+  }
   return { session: { user: { email: "demo@clupdraft.test" } }, admin: false, tenant, tenants: [tenant], posts, media, urls,
     stats: { tenant: T, data: { username: "turnverein.beispiel", followers: 386, periods: [
       { key: "last7", metrics: { reach: 910, views: 2600, total_interactions: 128, accounts_engaged: 94 } },

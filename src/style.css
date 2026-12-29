@@ -227,3 +227,20 @@ small.tag { display: inline; font: .68rem "IBM Plex Mono", monospace; text-trans
 .usage .bar i { display: block; height: 100%; background: var(--ok); }
 .usage .meter.gelb .bar i { background: var(--warn); } .usage .meter.rot .bar i { background: var(--bad); }
 .usage.gelb { box-shadow: inset 4px 0 0 var(--warn), var(--shadow); } .usage.rot { box-shadow: inset 4px 0 0 var(--bad), var(--shadow); }
+
+/* the way for a new club: steps 1 to 7, one «Weiter» button */
+.journey h1 { margin-top: .2rem; }
+.way { list-style: none; padding: 0; margin: 1rem 0 .6rem; display: grid; gap: .5rem; }
+.way li { display: flex; gap: .7rem; align-items: center; }
+.way li > span:last-child { display: grid; }
+.way small { color: var(--soft); font-size: .8rem; }
+.way .dot { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; font: 600 .85rem "IBM Plex Mono", monospace; border: 2px solid var(--line, #ccc); color: var(--soft); }
+.way li.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.way li.done b { color: var(--soft); font-weight: 500; }
+.way li.now .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+.way li.now b { color: var(--accent); }
+.way li.wait .dot { border-color: var(--warn); color: var(--warn); }
+.way li.later { opacity: .65; }
+.intro { padding-left: 1.3rem; margin: .4rem 0 .8rem; text-align: left; } .intro li { margin: .3rem 0; }
+.steps-list { padding-left: 1.3rem; } .steps-list li { margin: .5rem 0; }
+a.button { display: inline-block; text-decoration: none; text-align: center; }
