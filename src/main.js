@@ -1,4 +1,4 @@
-// Updraft pilot app: Woche (proposals, approve), Medien (photos and videos), Profil (onboarding, Instagram), Zahlen; «QNH» for Christoph.
+// CluPdraft (formerly Updraft) pilot app: Woche (proposals, approve), Medien (photos and videos), Profil (onboarding, Instagram), Zahlen; «QNH» for Christoph.
 import "./style.css";
 import * as realApi from "./api.js";
 import { demoApi, demoState } from "./demo.js";
@@ -56,7 +56,7 @@ const ACCEPT = "image/*,video/mp4,video/quicktime,video/*";
 // ---------- loading ----------
 async function boot() {
   if (DEMO) { Object.assign(S, demoState()); A = demoApi(S); render(); return; }
-  if (!A.configured) { app.innerHTML = `<main class="wrap"><h1>Updraft</h1><p>Die App ist noch nicht eingerichtet (VITE_SUPABASE_URL fehlt).</p></main>`; return; }
+  if (!A.configured) { app.innerHTML = `<main class="wrap"><h1>CluPdraft</h1><p>Die App ist noch nicht eingerichtet (VITE_SUPABASE_URL fehlt).</p></main>`; return; }
   S.session = await A.session().catch(() => null);
   const h = new URLSearchParams(location.hash.slice(1));   // an old or used sign-in link comes back with #error=…
   if (h.get("error")) { S.msg = { text: /expired|invalid/i.test(h.get("error_description") ?? "") ? "Der Anmelde-Link ist abgelaufen oder schon gebraucht. Bitte unten einen neuen anfordern." : "Anmeldung fehlgeschlagen. Bitte nochmals.", kind: "error" }; history.replaceState(null, "", location.pathname + location.search); }
@@ -151,7 +151,7 @@ function page() {
     : r === "medien" || r === "fotos" ? mediaView() : r === "profil" ? profileView() : r === "zahlen" ? statsView() : weekView();
   return `
     <header class="top">
-      <div class="brand"><img src="./icon.svg" alt="" width="40" height="40"><div><b>Updraft</b><span>Planen / Freigeben / Posten</span></div></div>
+      <div class="brand"><img src="./icon.svg" alt="" width="40" height="40"><div><b>CluPdraft</b><span>Social Media für Vereine</span></div></div>
       ${S.tenants.length > 1 ? `<select class="firm" data-action="switch" aria-label="Firma">${S.tenants.map((t) => `<option value="${t.id}" ${t.id === tid() ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`
         : S.tenant ? `<a class="avatar" href="#profil" title="${esc(S.tenant.name)}">${initial(S.tenant.name)}</a>` : ""}
     </header>
@@ -169,8 +169,9 @@ function loginView() {
   const sent = S.loginEmail;
   return `<main class="wrap login">
     <img src="./icon.svg" alt="" width="56" height="56">
-    <h1>Updraft</h1>
-    <p class="lead">Deine Instagram-Beiträge: Vorschläge prüfen, freigeben, fertig.</p>
+    <h1>CluPdraft</h1>
+    <p class="lead">Social Media für deinen Verein: Vorschläge prüfen, freigeben, fertig.</p>
+    <p class="hint"><a href="?demo">Demo ansehen</a>, ohne Anmeldung.</p>
     ${S.msg ? `<div class="msg ${S.msg.kind}">${esc(S.msg.text)}</div>` : ""}
     ${!sent ? `<form data-form="login" class="card">
         <label>E-Mail<input name="email" type="email" autocomplete="email" required data-k="login-email"></label>
@@ -203,7 +204,7 @@ function setupCard() {
   if (steps.every((s) => s.done)) return "";
   return `<section class="card setup"><h2>So geht es los</h2><ol>${steps.map((s) =>
     `<li class="${s.done ? "done" : ""}"><a href="#${s.key === "profil" && !S.tenant.profile?.onboarded ? "start" : s.key}">${esc(s.label)}</a>${s.done ? " ✓" : ""}</li>`).join("")}</ol>
-    <p class="hint">Danach erstellt Updraft jeden Donnerstag Vorschläge für die nächste Woche: Beiträge, Karussells, Reels und Stories. Du prüfst sie hier und gibst frei.</p></section>`;
+    <p class="hint">Danach erstellt CluPdraft jeden Donnerstag Vorschläge für die nächste Woche: Beiträge, Karussells, Reels und Stories. Du prüfst sie hier und gibst frei.</p></section>`;
 }
 
 // ---------- pictures and videos ----------
